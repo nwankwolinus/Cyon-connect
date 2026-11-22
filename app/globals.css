@@ -1,1 +1,170 @@
 @import "tailwindcss";
+
+@keyframes applicant-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes applicant-feedback-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes applicant-check-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes applicant-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes applicant-spinner-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .applicant-page-enter {
+    animation: applicant-page-enter 420ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
+  }
+
+  .applicant-stagger > * {
+    animation: applicant-page-enter 380ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
+  }
+
+  .applicant-stagger > :nth-child(1) {
+    animation-delay: 35ms;
+  }
+  .applicant-stagger > :nth-child(2) {
+    animation-delay: 85ms;
+  }
+  .applicant-stagger > :nth-child(3) {
+    animation-delay: 135ms;
+  }
+  .applicant-stagger > :nth-child(4) {
+    animation-delay: 185ms;
+  }
+  .applicant-stagger > :nth-child(5) {
+    animation-delay: 235ms;
+  }
+  .applicant-stagger > :nth-child(6) {
+    animation-delay: 285ms;
+  }
+
+  .applicant-step-enter {
+    animation: applicant-page-enter 260ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
+  }
+
+  .applicant-feedback {
+    animation: applicant-feedback-enter 200ms ease-out both;
+  }
+
+  .applicant-success-mark {
+    animation: applicant-check-enter 320ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
+  }
+
+  .applicant-success-mark path {
+    stroke-dasharray: 28;
+    stroke-dashoffset: 28;
+    animation: applicant-check-draw 300ms ease-out 120ms forwards;
+  }
+
+  .applicant-spinner {
+    animation: applicant-spinner-turn 760ms linear infinite;
+  }
+}
+
+.applicant-field {
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.applicant-motion-control {
+  transition:
+    transform 140ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.applicant-motion-control:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgb(2 44 34 / 12%);
+}
+
+.applicant-motion-control:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.applicant-footer-link {
+  border-radius: 0.2rem;
+  color: #064e3b;
+  text-decoration: underline;
+  text-decoration-color: rgb(6 78 59 / 30%);
+  text-underline-offset: 3px;
+  transition:
+    color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+
+.applicant-footer-link:hover {
+  color: #022c22;
+  text-decoration-color: currentColor;
+}
+
+.applicant-footer-link:focus-visible {
+  outline: 2px solid #065f46;
+  outline-offset: 3px;
+}
+
+.applicant-spinner {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  vertical-align: -0.15em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .applicant-field,
+  .applicant-motion-control,
+  .applicant-footer-link {
+    transition: none;
+  }
+
+  .applicant-motion-control:hover:not(:disabled),
+  .applicant-motion-control:active:not(:disabled) {
+    transform: none;
+  }
+
+  .applicant-progress-indicator {
+    transition: none;
+  }
+}

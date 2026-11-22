@@ -2,24 +2,25 @@ import React from "react";
 import Link from "next/link";
 import { ApplicantRegistrationForm } from "@/modules/applicant-auth/presentation/auth-forms";
 import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
+import { ApplicantFooter } from "@/components/applicant/applicant-footer";
 
 export default function ApplicantRegistrationPage() {
   return (
-    <main className="min-h-screen bg-neutral-50 px-4 py-6 sm:px-6 sm:py-10">
+    <main className="applicant-page-enter flex min-h-screen flex-col bg-neutral-50 px-4 py-6 sm:px-6 sm:py-10">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
         <ParishCyonBrand />
         <Link
           href="/applicant"
-          className="text-sm font-semibold text-emerald-900 underline underline-offset-4"
+          className="rounded text-sm font-semibold text-emerald-900 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800"
         >
           Membership information
         </Link>
       </header>
 
-      <div className="mx-auto flex w-full max-w-6xl justify-center py-8 sm:py-12">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center py-8 sm:py-12">
         <section
           aria-labelledby="registration-heading"
-          className="w-full max-w-xl overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-lg shadow-neutral-900/5"
+          className="applicant-stagger w-full max-w-xl overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-lg shadow-neutral-900/5"
         >
           <div className="px-6 pt-7 sm:px-10 sm:pt-9">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">
@@ -41,7 +42,7 @@ export default function ApplicantRegistrationPage() {
             <p className="mt-6 border-t border-neutral-200 pt-5 text-center text-sm text-neutral-600">
               Already have an applicant sign-in?{" "}
               <Link
-                className="font-semibold text-neutral-900 underline decoration-neutral-400 underline-offset-4 hover:decoration-neutral-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900"
+                className="rounded font-semibold text-neutral-900 underline decoration-neutral-400 underline-offset-4 hover:decoration-neutral-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900"
                 href="/applicant/sign-in"
               >
                 Sign in
@@ -60,6 +61,7 @@ export default function ApplicantRegistrationPage() {
           </aside>
         </section>
       </div>
+      <ApplicantFooter />
     </main>
   );
 }

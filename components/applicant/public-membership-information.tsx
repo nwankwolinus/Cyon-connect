@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
+import { ApplicantFooter } from "@/components/applicant/applicant-footer";
 
 const applicationInformation = [
   "Personal and contact information",
@@ -18,7 +19,7 @@ const journeySteps = [
 
 export function PublicMembershipInformation() {
   return (
-    <main className="min-h-screen bg-[#f7f8f4] text-slate-900">
+    <main className="applicant-page-enter flex min-h-screen flex-col bg-[#f7f8f4] text-slate-900">
       <header className="border-b border-emerald-950/10 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Link
@@ -30,14 +31,14 @@ export function PublicMembershipInformation() {
           </Link>
           <Link
             href="/applicant/sign-in"
-            className="rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 sm:px-4"
+            className="applicant-motion-control rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 sm:px-4"
           >
             Applicant Sign In
           </Link>
         </div>
       </header>
 
-      <section className="relative isolate overflow-hidden">
+      <section className="relative isolate flex-1 overflow-hidden">
         <div
           aria-hidden="true"
           className="absolute -right-40 -top-32 -z-10 size-[34rem] rounded-full bg-emerald-100/70 blur-3xl"
@@ -59,13 +60,13 @@ export function PublicMembershipInformation() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/applicant/register"
-                className="inline-flex min-h-12 items-center justify-center rounded-xl bg-emerald-950 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                className="applicant-motion-control inline-flex min-h-12 items-center justify-center rounded-xl bg-emerald-950 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
               >
                 Start Membership Application
               </Link>
               <Link
                 href="/applicant/sign-in"
-                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-emerald-900/20 bg-white px-6 py-3 text-sm font-bold text-emerald-950 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                className="applicant-motion-control inline-flex min-h-12 items-center justify-center rounded-xl border border-emerald-900/20 bg-white px-6 py-3 text-sm font-bold text-emerald-950 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
               >
                 Existing applicant? Sign in
               </Link>
@@ -116,12 +117,7 @@ export function PublicMembershipInformation() {
         </div>
       </section>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-6 sm:px-8 sm:flex-row sm:items-center sm:justify-between">
-          <ParishCyonBrand />
-          <p className="text-xs text-slate-500">Membership application information</p>
-        </div>
-      </footer>
+      <ApplicantFooter />
     </main>
   );
 }

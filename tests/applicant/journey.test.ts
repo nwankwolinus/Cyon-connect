@@ -181,6 +181,21 @@ describe("applicant journey landing", () => {
 
   it("confirms email verification and directs applicants to sign in before continuing", () => {
     const markup = renderToStaticMarkup(createElement(ApplicantRegistrationConfirmedPage));
+    const headerStart = markup.indexOf("<header");
+    const cardStart = markup.indexOf("<section");
+    const cardEnd = markup.indexOf("</section>", cardStart);
+    const footerStart = markup.indexOf("<footer");
+    const cardMarkup = markup.slice(cardStart, cardEnd);
+
+    expect(headerStart).toBeGreaterThanOrEqual(0);
+    expect(headerStart).toBeLessThan(cardStart);
+    expect(cardEnd).toBeGreaterThan(cardStart);
+    expect(footerStart).toBeGreaterThan(cardEnd);
+    expect(markup.match(/alt="SS Joachim and Anne Parish emblem"/g)).toHaveLength(1);
+    expect(markup.match(/alt="Catholic Youth Organization of Nigeria logo"/g)).toHaveLength(1);
+    expect(cardMarkup).not.toContain("SS Joachim and Anne Parish emblem");
+    expect(cardMarkup).not.toContain("Catholic Youth Organization of Nigeria logo");
+    expect(markup).toContain("Applicant membership portal");
     expect(markup).toContain("Email Verified Successfully!");
     expect(markup).toContain(
       "Your email address has been successfully verified. Your CYON Connect applicant account is now ready.",
@@ -191,6 +206,6 @@ describe("applicant journey landing", () => {
     expect(markup).toContain("Sign in using the email address and password you registered with.");
     expect(markup).toContain("Your membership application is not complete until you submit it.");
     expect(markup).toContain("Email verification does not constitute membership approval.");
-    expect(markup).not.toContain('href="/applicant"');
+    expect(cardMarkup).not.toContain('href="/applicant"');
   });
 });

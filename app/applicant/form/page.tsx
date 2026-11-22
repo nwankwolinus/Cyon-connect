@@ -12,6 +12,7 @@ import {
 import { MembershipApplicationForm } from "@/modules/membership-application/presentation/membership-application-form";
 import { readApplicantPassportPhoto } from "@/modules/membership-application/composition-photo";
 import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
+import { ApplicantFooter } from "@/components/applicant/applicant-footer";
 
 export const dynamic = "force-dynamic";
 
@@ -64,13 +65,16 @@ export default async function ApplicantApplicationFormPage() {
       : null;
 
   return (
-    <main className="min-h-screen bg-neutral-50">
+    <main className="applicant-page-enter flex min-h-screen flex-col bg-neutral-50">
       <header className="flex items-center justify-between border-b border-neutral-200 bg-white px-6 py-4">
         <div>
           <ParishCyonBrand />
         </div>
         <div className="flex items-center gap-4">
-          <Link href="/applicant" className="text-sm underline">
+          <Link
+            href="/applicant"
+            className="rounded text-sm underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800"
+          >
             My Application
           </Link>
           <ApplicantSignOutButton />
@@ -104,6 +108,7 @@ export default async function ApplicantApplicationFormPage() {
           initialPassportPhotoId={verifiedPassportPhotoId}
         />
       )}
+      <ApplicantFooter />
     </main>
   );
 }

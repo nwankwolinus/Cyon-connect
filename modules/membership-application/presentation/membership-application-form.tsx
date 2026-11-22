@@ -686,7 +686,10 @@ export function MembershipApplicationForm({
 
   if (applicationReference) {
     return (
-      <section className="mx-auto max-w-3xl px-4 py-10 sm:px-6" aria-labelledby="submitted-heading">
+      <section
+        className="applicant-page-enter mx-auto max-w-3xl px-4 py-10 sm:px-6"
+        aria-labelledby="submitted-heading"
+      >
         <div className="rounded-xl border border-green-200 bg-white p-6 shadow-sm sm:p-8">
           <p className="text-sm font-semibold text-green-800">Application submitted</p>
           <h1 id="submitted-heading" className="mt-2 text-2xl font-bold">
@@ -700,7 +703,7 @@ export function MembershipApplicationForm({
           <p className="mt-4 text-sm text-neutral-600">Keep this reference for future enquiries.</p>
           <a
             href="/applicant"
-            className="mt-6 inline-flex rounded-md bg-neutral-900 px-5 py-3 text-sm font-semibold text-white"
+            className="applicant-motion-control mt-6 inline-flex rounded-md bg-neutral-900 px-5 py-3 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900"
           >
             View My Application
           </a>
@@ -712,7 +715,7 @@ export function MembershipApplicationForm({
   if (requiresDobReentry) {
     return (
       <section
-        className="mx-auto max-w-3xl px-4 py-10 sm:px-6"
+        className="applicant-page-enter mx-auto max-w-3xl px-4 py-10 sm:px-6"
         aria-labelledby="resume-dob-heading"
       >
         <div className="rounded-xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
@@ -757,7 +760,7 @@ export function MembershipApplicationForm({
   }
 
   return (
-    <section className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <section className="applicant-page-enter mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold tracking-wide text-neutral-700">CYON CONNECT</p>
@@ -776,7 +779,15 @@ export function MembershipApplicationForm({
               >
                 Save Progress
               </button>
-              <p role="status" aria-live="polite" className="text-sm text-neutral-700">
+              <p
+                key={saveState}
+                role="status"
+                aria-live="polite"
+                className="applicant-feedback inline-flex items-center gap-2 text-sm text-neutral-700"
+              >
+                {saveState === "saving" ? (
+                  <span className="applicant-spinner" aria-hidden="true" />
+                ) : null}
                 {saveState === "saving"
                   ? "Saving..."
                   : saveState === "saved"
@@ -785,7 +796,9 @@ export function MembershipApplicationForm({
                       ? "Unable to save — retry"
                       : "Progress saves automatically as you work."}
               </p>
-              {saveMessage && <p className="w-full text-sm text-neutral-600">{saveMessage}</p>}
+              {saveMessage && (
+                <p className="applicant-feedback w-full text-sm text-neutral-600">{saveMessage}</p>
+              )}
               {saveState === "error" && (
                 <button
                   type="button"
@@ -800,7 +813,10 @@ export function MembershipApplicationForm({
         </div>
       </div>
 
-      <div className="mb-6" aria-label={`Step ${stepIndex + 1} of ${steps.length}`}>
+      <div
+        className="applicant-feedback mb-6"
+        aria-label={`Step ${stepIndex + 1} of ${steps.length}`}
+      >
         <div className="mb-2 flex justify-between text-sm">
           <span>
             Step {stepIndex + 1} of {steps.length}
@@ -809,7 +825,7 @@ export function MembershipApplicationForm({
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-neutral-200">
           <div
-            className="h-full rounded-full bg-neutral-900 transition-all"
+            className="applicant-progress-indicator h-full rounded-full bg-neutral-900 transition-all"
             style={{ width: `${((stepIndex + 1) / steps.length) * 100}%` }}
           />
         </div>
@@ -823,7 +839,10 @@ export function MembershipApplicationForm({
       </div>
 
       <form onSubmit={preventImplicitSubmission} noValidate>
-        <fieldset className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-8">
+        <fieldset
+          key={stepIndex}
+          className="applicant-step-enter rounded-xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-8"
+        >
           <legend className="sr-only">{step}</legend>
           <h2 className="text-xl font-semibold">{step}</h2>
           <p className="mb-6 mt-1 text-sm text-neutral-600">
@@ -883,17 +902,23 @@ export function MembershipApplicationForm({
             </>
           )}
           {notice && (
-            <p role="status" className="mt-5 rounded-md bg-blue-50 p-3 text-sm text-blue-900">
+            <p
+              role="status"
+              className="applicant-feedback mt-5 rounded-md bg-blue-50 p-3 text-sm text-blue-900"
+            >
               {notice}
             </p>
           )}
           {submissionError && (
-            <p role="alert" className="mt-5 rounded-md bg-red-50 p-3 text-sm text-red-900">
+            <p
+              role="alert"
+              className="applicant-feedback mt-5 rounded-md bg-red-50 p-3 text-sm text-red-900"
+            >
               {submissionError}
             </p>
           )}
           {Object.keys(fieldErrors).length > 0 && (
-            <p role="alert" className="mt-4 text-sm font-medium text-red-800">
+            <p role="alert" className="applicant-feedback mt-4 text-sm font-medium text-red-800">
               Please correct the errors in this section.
             </p>
           )}
@@ -923,14 +948,20 @@ export function MembershipApplicationForm({
                 disabled={submitting || !submissionEnabled || !passportPhotoId || photoBusy}
                 className={primaryButton}
               >
-                {submitting ? "Submitting application…" : "Submit application"}
+                <span className="inline-flex items-center justify-center gap-2">
+                  {submitting ? <span className="applicant-spinner" aria-hidden="true" /> : null}
+                  {submitting ? "Submitting application…" : "Submit application"}
+                </span>
               </button>
             )}
           </div>
         </fieldset>
       </form>
       {!submissionEnabled && (
-        <p role="status" className="mt-4 rounded-md bg-amber-50 p-3 text-sm text-amber-950">
+        <p
+          role="status"
+          className="applicant-feedback mt-4 rounded-md bg-amber-50 p-3 text-sm text-amber-950"
+        >
           Application submission is not available until the development database and parish
           configuration are verified.
         </p>
@@ -1593,16 +1624,20 @@ function PassportPhotoControl({
         </p>
       )}
       {busy && (
-        <p className="mt-3 text-sm" role="status">
+        <p className="applicant-feedback mt-3 inline-flex items-center gap-2 text-sm" role="status">
+          <span className="applicant-spinner" aria-hidden="true" />
           Saving photograph…
         </p>
       )}
       {error && (
-        <p className="mt-3 text-sm text-red-800" role="alert">
+        <p className="applicant-feedback mt-3 text-sm text-red-800" role="alert">
           {error}
         </p>
       )}
-      <p className="mt-3 text-xs text-neutral-600" role="status">
+      <p
+        className={`mt-3 text-xs text-neutral-600 ${photoId ? "applicant-feedback" : ""}`}
+        role="status"
+      >
         {photoId ? "Photograph saved privately with this draft." : "No photograph uploaded yet."}
       </p>
     </section>
@@ -2024,8 +2059,8 @@ function fieldLabel(value: string): string {
   );
 }
 const inputClass =
-  "w-full rounded-md border border-neutral-300 px-3 py-2.5 outline-none focus:border-neutral-800 focus:ring-2 focus:ring-neutral-300";
+  "applicant-field w-full rounded-md border border-neutral-300 px-3 py-2.5 outline-none focus:border-neutral-800 focus:ring-2 focus:ring-neutral-300";
 const primaryButton =
-  "rounded-md bg-neutral-900 px-5 py-3 text-sm font-semibold text-white hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900";
+  "applicant-motion-control rounded-md bg-neutral-900 px-5 py-3 text-sm font-semibold text-white hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-wait disabled:opacity-60";
 const secondaryButton =
-  "rounded-md border border-neutral-300 px-4 py-2.5 text-sm font-medium hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:opacity-50";
+  "applicant-motion-control rounded-md border border-neutral-300 px-4 py-2.5 text-sm font-medium hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:opacity-50";

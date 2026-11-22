@@ -51,7 +51,7 @@ export function ApplicantRegistrationForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form onSubmit={submit} className="applicant-stagger space-y-5" aria-busy={busy}>
       <EmailField value={email} onChange={setEmail} />
       <PasswordField value={password} onChange={setPassword} label="Create password" />
       <div>
@@ -77,16 +77,18 @@ export function ApplicantRegistrationForm() {
           sent to Supabase Auth.
         </p>
       </div>
-      {message ? (
-        <p
-          role="status"
-          className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm leading-5 text-neutral-700"
-        >
-          {message}
-        </p>
-      ) : null}
-      <button type="submit" disabled={busy} className={buttonClass}>
-        {busy ? "Submitting..." : "Create applicant sign-in"}
+      <div className="min-h-11" aria-live="polite">
+        {message ? (
+          <p
+            role="status"
+            className="applicant-feedback rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm leading-5 text-neutral-700"
+          >
+            {message}
+          </p>
+        ) : null}
+      </div>
+      <button type="submit" disabled={busy} aria-busy={busy} className={buttonClass}>
+        <SubmitLabel busy={busy} loading="Submitting..." idle="Create applicant sign-in" />
       </button>
     </form>
   );
@@ -128,7 +130,7 @@ export function ApplicantSignInForm({ status }: FormProps) {
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 space-y-4">
+    <form onSubmit={submit} className="applicant-stagger mt-6 space-y-4" aria-busy={busy}>
       <EmailField value={email} onChange={setEmail} />
       <PasswordField
         value={password}
@@ -136,13 +138,15 @@ export function ApplicantSignInForm({ status }: FormProps) {
         label="Password"
         autoComplete="current-password"
       />
-      {message ? (
-        <p role="status" className="text-sm text-neutral-700">
-          {message}
-        </p>
-      ) : null}
-      <button type="submit" disabled={busy} className={buttonClass}>
-        {busy ? "Signing in..." : "Sign in"}
+      <div className="min-h-6" aria-live="polite">
+        {message ? (
+          <p role="status" className="applicant-feedback text-sm text-neutral-700">
+            {message}
+          </p>
+        ) : null}
+      </div>
+      <button type="submit" disabled={busy} aria-busy={busy} className={buttonClass}>
+        <SubmitLabel busy={busy} loading="Signing in..." idle="Sign in" />
       </button>
     </form>
   );
@@ -179,15 +183,17 @@ export function RecoveryRequestForm() {
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 space-y-4">
+    <form onSubmit={submit} className="applicant-stagger mt-6 space-y-4" aria-busy={busy}>
       <EmailField value={email} onChange={setEmail} />
-      {message ? (
-        <p role="status" className="text-sm text-neutral-700">
-          {message}
-        </p>
-      ) : null}
-      <button type="submit" disabled={busy} className={buttonClass}>
-        {busy ? "Submitting..." : "Request recovery instructions"}
+      <div className="min-h-6" aria-live="polite">
+        {message ? (
+          <p role="status" className="applicant-feedback text-sm text-neutral-700">
+            {message}
+          </p>
+        ) : null}
+      </div>
+      <button type="submit" disabled={busy} aria-busy={busy} className={buttonClass}>
+        <SubmitLabel busy={busy} loading="Submitting..." idle="Request recovery instructions" />
       </button>
     </form>
   );
@@ -236,15 +242,17 @@ export function PasswordUpdateForm() {
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 space-y-4">
+    <form onSubmit={submit} className="applicant-stagger mt-6 space-y-4" aria-busy={busy}>
       <PasswordField value={password} onChange={setPassword} label="New password" />
-      {message ? (
-        <p role="status" className="text-sm text-neutral-700">
-          {message}
-        </p>
-      ) : null}
-      <button type="submit" disabled={busy} className={buttonClass}>
-        {busy ? "Updating..." : "Update password"}
+      <div className="min-h-6" aria-live="polite">
+        {message ? (
+          <p role="status" className="applicant-feedback text-sm text-neutral-700">
+            {message}
+          </p>
+        ) : null}
+      </div>
+      <button type="submit" disabled={busy} aria-busy={busy} className={buttonClass}>
+        <SubmitLabel busy={busy} loading="Updating..." idle="Update password" />
       </button>
     </form>
   );
@@ -252,7 +260,7 @@ export function PasswordUpdateForm() {
 
 function EmailField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <div>
+    <div className="space-y-1">
       <label htmlFor="email" className="block text-sm font-medium text-neutral-800">
         Email
       </label>
@@ -268,6 +276,23 @@ function EmailField({ value, onChange }: { value: string; onChange: (value: stri
         className={inputClass}
       />
     </div>
+  );
+}
+
+function SubmitLabel({
+  busy,
+  loading,
+  idle,
+}: {
+  readonly busy: boolean;
+  readonly loading: string;
+  readonly idle: string;
+}) {
+  return (
+    <span className="inline-flex items-center justify-center gap-2">
+      {busy ? <span className="applicant-spinner" aria-hidden="true" /> : null}
+      <span>{busy ? loading : idle}</span>
+    </span>
   );
 }
 
@@ -317,6 +342,6 @@ function statusMessage(status?: string): string {
 }
 
 const inputClass =
-  "mt-1 block h-11 w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 shadow-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-700 focus:ring-4 focus:ring-neutral-200/70";
+  "applicant-field mt-1 block h-11 w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 shadow-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-700 focus:ring-4 focus:ring-neutral-200/70";
 const buttonClass =
-  "w-full rounded-md bg-neutral-900 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-wait disabled:opacity-60";
+  "applicant-motion-control w-full rounded-md bg-neutral-900 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-wait disabled:opacity-60";

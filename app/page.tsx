@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
+import { ApplicantFooter } from "@/components/applicant/applicant-footer";
 
 const steps = [
   "Create an applicant account",
@@ -11,7 +12,7 @@ const steps = [
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen overflow-hidden bg-[#f7f8f4] text-slate-900">
+    <main className="applicant-page-enter flex min-h-screen flex-col overflow-hidden bg-[#f7f8f4] text-slate-900">
       <header className="relative z-10 border-b border-slate-200/80 bg-white/85">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Link
@@ -24,7 +25,7 @@ export default function HomePage() {
           <nav aria-label="Applicant links" className="flex items-center gap-2 sm:gap-3">
             <Link
               href="/applicant/sign-in"
-              className="rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 sm:px-4"
+              className="applicant-motion-control rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 sm:px-4"
             >
               Applicant Sign In
             </Link>
@@ -32,7 +33,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <section className="relative isolate">
+      <section className="relative isolate flex-1">
         <div
           aria-hidden="true"
           className="absolute -right-36 -top-32 -z-10 size-[34rem] rounded-full bg-emerald-100/70 blur-3xl"
@@ -65,7 +66,7 @@ export default function HomePage() {
                 </p>
                 <Link
                   href="/applicant/register"
-                  className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-emerald-950 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                  className="applicant-motion-control mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-emerald-950 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
                 >
                   Create Applicant Account
                 </Link>
@@ -79,7 +80,7 @@ export default function HomePage() {
                 </p>
                 <Link
                   href="/applicant/sign-in"
-                  className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-900/20 bg-white px-4 py-3 text-sm font-bold text-emerald-950 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+                  className="applicant-motion-control mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-900/20 bg-white px-4 py-3 text-sm font-bold text-emerald-950 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
                 >
                   Applicant Sign In
                 </Link>
@@ -128,12 +129,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-sm sm:px-8 md:flex-row md:items-center md:justify-between">
-          <p className="font-semibold text-emerald-950">CYON Connect</p>
-          <p className="text-slate-600">SS Joachim and Anne Parish, Ijegun</p>
-        </div>
-      </footer>
+      <ApplicantFooter />
     </main>
   );
 }
