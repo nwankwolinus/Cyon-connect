@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = path.resolve(__dirname, "../..");
 const migrationsDir = path.join(root, "supabase/migrations");
@@ -27,6 +27,10 @@ beforeAll(async () => {
   expect(files.length).toBeGreaterThan(0);
   for (const f of files) await db.exec(readFileSync(path.join(migrationsDir, f), "utf8"));
 }, 60_000);
+
+afterAll(async () => {
+  if (db) await db.close();
+});
 
 describe("platform baseline migration (applied to a clean PostgreSQL)", () => {
   it("migration files are timestamp-ordered and uniquely named", () => {

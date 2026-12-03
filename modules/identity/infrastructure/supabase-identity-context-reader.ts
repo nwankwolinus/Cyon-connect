@@ -34,13 +34,14 @@ const memberProjection = z
 const identityProjection = z.object({
   id: z.string().uuid(),
   auth_user_id: z.string().uuid(),
-  member_id: z.string().uuid(),
+  account_type: z.enum(["member", "non_member_executive"]),
+  member_id: z.string().uuid().nullable(),
   account_status: z.enum(ACCOUNT_STATUSES),
   members: memberProjection,
 });
 
 const IDENTITY_SELECT =
-  "id,auth_user_id,member_id,account_status,members:members!user_accounts_member_fk(id,membership_status,org_unit_id,org_unit_type,org_units:org_units!members_org_unit_fk(id,unit_type))";
+  "id,auth_user_id,account_type,member_id,account_status,members:members!user_accounts_member_fk(id,membership_status,org_unit_id,org_unit_type,org_units:org_units!members_org_unit_fk(id,unit_type))";
 
 function unavailableError(cause: unknown): AppError {
   return new AppError("infrastructure", "Identity context unavailable.", { cause });
@@ -70,6 +71,13 @@ export function createSupabaseIdentityContextReader(
 
       // RLS intentionally hides member and organization rows for non-active accounts.
       if (account.account_status !== "active") return { kind: "access_denied" };
+      // This use case exposes member identity only. Executive authority is resolved separately.
+      if (account.account_type === "non_member_executive") {
+        return account.member_id === null && account.members === null
+          ? { kind: "access_denied" }
+          : { kind: "inconsistent_links" };
+      }
+      if (account.member_id === null) return { kind: "inconsistent_links" };
       if (account.members === null) return { kind: "missing_member" };
 
       const member = account.members;

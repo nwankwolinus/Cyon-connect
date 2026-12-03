@@ -17,6 +17,12 @@ export const serverEnvSchema = z.object({
   CYON_ACTIVE_PARISH_ID: z.string().uuid().optional(),
   /** HMAC key for the scheduled, server-only draft-photo cleanup invocation. */
   MEMBERSHIP_PHOTO_CLEANUP_HMAC_SECRET: z.string().min(43).optional(),
+  /** Optional local/test-only KEK ring JSON, keyed by non-secret key id. Never use as production KMS. */
+  CYON_DOB_LOCAL_KEYRING_JSON: z.string().optional(),
+  /** Active local/test KEK id. */
+  CYON_DOB_LOCAL_ACTIVE_KEY_ID: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/).optional(),
+  /** Server-only HMAC key shared with the private database verifier via Supabase Vault. */
+  CYON_ELIGIBILITY_ASSERTION_HMAC_KEY_BASE64: z.string().optional(),
 });
 
 /** Privileged secrets. Server-only. Never logged, never NEXT_PUBLIC_. */

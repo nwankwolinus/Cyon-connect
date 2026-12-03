@@ -1,5 +1,7 @@
 # Stage 3 — Application Submission Implementation Plan
 
+> **Stage 3.1A update:** This plan contains implementation-era snapshots. Its age-16–40 policy wording is superseded by §20 of the controlling requirements: minimum age 16, no maximum, and application-linked guidance consent for ages 16–17. The local code remains at the former 16–40 cap and has no consent capture/verification workflow; that gap is not fixed by this documentation update. The staff review work is separately planned as Sprint 3 Stages 3.2–3.8 in the roadmap.
+
 ## 1. Status and entry decision
 
 This plan is subordinate to the [Stage 3 Owner-Approved Requirements Baseline](STAGE_3_OWNER_APPROVED_REQUIREMENTS.md), which contains operative owner-approved terms for S3D-01–10 and all listed sub-decisions. Stage 3 implementation is owner-authorised; this plan does not request approval again. Work may proceed against the baseline, while accepting/retaining live applicant data and deployment of DOB processing remain gated on the applicable professional assessment, approved retention schedule, KMS/security assessment, and verified safeguards. These dependencies do not reopen the approved decisions.
@@ -176,3 +178,7 @@ order by oldest_queued_at;
 ```
 
 Also inspect recent `cron.job_run_details`, `net._http_response`, and server logs for the endpoint. To verify physical deletion, use a synthetic expired draft in the authorized non-production project, confirm its job completes, and confirm the object is absent through private Storage API/admin tooling; do not use public or signed image URLs. Replay protection requires applying `20261116100000_membership_photo_cleanup_replay_protection.sql` after the cleanup migration. This worker and schedule are implemented locally only. Hosted extensions, Vault configuration, delivery, migration deployment and Storage behavior remain unverified. Submitted-photo retention remains unresolved.
+
+## Stage 3.1A age-policy correction
+
+This plan's 16–40 age statements describe the local implementation baseline and the policy in effect when the plan was written; they are not the current policy. The Technical Director's 25 November 2026 Stage 3.1A decision sets minimum age 16 with no maximum. Applicants aged 16–17 may apply subject to application-linked guidance consent; missing/invalid required consent blocks approval. Current implementation still rejects applicants above 40 and does not capture or verify consent. It was intentionally not changed in Stage 3.1A. Provider authority, verification method and evidence format remain open pending authoritative safeguarding requirements. See [the Stage 3.1A decision closure](SPRINT_3_STAGE_3_1A_DECISION_CLOSURE.md).

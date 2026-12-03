@@ -177,3 +177,7 @@ Implementation details still required before the affected feature ships include 
 - Planning decisions and approval evidence: `docs/planning/OPEN_DECISIONS.md`, `docs/planning/MEMBERSHIP_LIFECYCLE_CONTRACT_SPEC.md`, and `docs/planning/MEMBERSHIP_LIFECYCLE_OWNER_APPROVAL.md`.
 
 This matrix does not establish deployed remote schema state or implementation behavior beyond local repository evidence.
+
+## Stage 3.1A policy update — age eligibility
+
+The 22 October 2026 MLD-16 position and the later S3D-05 selection of ages 16–40 remain in the historical decision record. The Technical Director's Stage 3.1A decision of 25 November 2026 supersedes the maximum-age limit: current policy is minimum age 16, no maximum, and ages 16–17 eligible subject to application-linked guidance consent. Missing or invalid required consent blocks approval. Provider authority, verification procedure, and evidence format remain subject to authoritative CYON/parish safeguarding requirements and are not resolved by this decision. The complete current terms and implementation gap are recorded in [STAGE_3_OWNER_APPROVED_REQUIREMENTS.md](STAGE_3_OWNER_APPROVED_REQUIREMENTS.md) §20 and [the Stage 3.1A closure](SPRINT_3_STAGE_3_1A_DECISION_CLOSURE.md). The existing code/test age-40 ceiling is unchanged and does not conform to the revised policy.

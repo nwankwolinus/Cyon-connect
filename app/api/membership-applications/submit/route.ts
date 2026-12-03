@@ -66,27 +66,21 @@ export async function POST(request: Request): Promise<Response> {
       422,
     );
   }
-  if (eligibility === "guardian_consent_required") {
-    return json(
-      {
-        message:
-          "Parent or legal guardian consent must be verified before this application can be accepted.",
-      },
-      422,
-    );
-  }
-
   const result = await submitMembershipApplication({
     applicantAuthId: applicant.id,
     verifiedEmail: applicant.email,
     idempotencyKey: idempotencyKey.data,
     draft: requestBody.data.draft,
     passportPhotoId: requestBody.data.passportPhotoId,
+    guidanceConsentRequired: eligibility === "guardian_consent_required",
   });
   if (result.kind === "submitted") {
     return json(
       {
-        message: "Your membership application was submitted.",
+        message:
+          eligibility === "guardian_consent_required"
+            ? "Your application was submitted and is pending parental or guardian consent verification."
+            : "Your membership application was submitted.",
         applicationReference: result.result.applicationReference,
         status: result.result.status,
       },

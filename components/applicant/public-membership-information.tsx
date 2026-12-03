@@ -83,8 +83,9 @@ export function PublicMembershipInformation() {
               </div>
             </div>
             <p className="mt-4 text-sm leading-6 text-slate-600">
-              Applicants must be 16–40 years old inclusive. Applicants aged 16–17 need the required
-              parent or legal guardian consent before an application can be accepted.
+              Applicants must be at least 16 years old. There is no maximum age. Applicants aged
+              16–17 need verified parent or legal guardian consent before an application can be
+              accepted.
             </p>
             <h3 className="mt-6 text-sm font-bold text-slate-900">Information you will provide</h3>
             <ul className="mt-3 space-y-2.5">

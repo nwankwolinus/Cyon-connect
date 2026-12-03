@@ -29,5 +29,10 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/applicant/:path*", "/auth/:path*", "/api/applicant-auth/:path*"],
+  matcher: [
+    "/applicant/:path*",
+    "/auth/:path*",
+    "/api/applicant-auth/:path*",
+    "/technical-director/:path*",
+  ],
 };

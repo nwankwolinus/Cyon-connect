@@ -10,6 +10,9 @@ export type SubmissionRecord = {
   readonly correlationId: string;
   readonly passportPhotoId: string;
   readonly passportPhotoVerified: boolean;
+  readonly guidanceConsentRequired: boolean;
+  readonly dobEnvelope: Uint8Array;
+  readonly dobKeyVersion: string;
 };
 
 export type SubmissionResult = {
@@ -31,7 +34,7 @@ export function createSupabaseSubmissionRepository(): SubmissionRepository {
   return {
     async submit(record) {
       const { data, error } = await createAdminSupabaseClient().rpc(
-        "submit_membership_application",
+        "submit_membership_application_with_protected_dob",
         {
           p_applicant_auth_id: record.applicantAuthId,
           p_org_unit_id: record.parishId,
@@ -41,6 +44,9 @@ export function createSupabaseSubmissionRepository(): SubmissionRepository {
           p_correlation_id: record.correlationId,
           p_passport_photo_id: record.passportPhotoId,
           p_passport_photo_verified: record.passportPhotoVerified,
+          p_guidance_consent_required: record.guidanceConsentRequired,
+          p_dob_envelope: bytea(record.dobEnvelope),
+          p_dob_key_version: record.dobKeyVersion,
         },
       );
       if (error) {

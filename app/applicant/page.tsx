@@ -9,6 +9,8 @@ import {
 } from "@/modules/membership-application/composition";
 import { createConsoleLogger } from "@/infrastructure/logging/console-logger";
 import { describeError } from "@/shared/logging/logger";
+import { canReadMembershipReviewQueue } from "@/modules/membership-review/composition";
+import { getTechnicalDirectorWorkspaceAccess } from "@/modules/td-workspace/composition";
 
 const logger = createConsoleLogger({ module: "applicant-dashboard" });
 
@@ -24,16 +26,29 @@ export default async function ApplicantPage() {
   if (!applicant) return <PublicMembershipInformation />;
 
   const available = await isMembershipApplicationOverviewAvailable();
-  if (!available) return <ApplicantDashboard overview={null} serviceUnavailable />;
+  const showReviewQueueLink = await canReadMembershipReviewQueue();
+  const tdAccess = await getTechnicalDirectorWorkspaceAccess();
+  const showTechnicalDirectorLink = tdAccess.kind === "permitted";
+  if (!available)
+    return (
+      <ApplicantDashboard
+        overview={null}
+        serviceUnavailable
+        showReviewQueueLink={showReviewQueueLink}
+        showTechnicalDirectorLink={showTechnicalDirectorLink}
+      />
+    );
 
   try {
-    const overview = await getMyMembershipApplicationOverview(applicant.id);
+    const overview = await getMyMembershipApplicationOverview();
     const submissionEnabled = await isMembershipApplicationSubmissionAvailable();
     return (
       <ApplicantDashboard
         overview={overview}
         serviceUnavailable={!overview}
         submissionEnabled={submissionEnabled}
+        showReviewQueueLink={showReviewQueueLink}
+        showTechnicalDirectorLink={showTechnicalDirectorLink}
       />
     );
   } catch (error) {
@@ -41,6 +56,13 @@ export default async function ApplicantPage() {
       failureStage: "overview_load",
       ...describeError(error),
     });
-    return <ApplicantDashboard overview={null} serviceUnavailable />;
+    return (
+      <ApplicantDashboard
+        overview={null}
+        serviceUnavailable
+        showReviewQueueLink={showReviewQueueLink}
+        showTechnicalDirectorLink={showTechnicalDirectorLink}
+      />
+    );
   }
 }

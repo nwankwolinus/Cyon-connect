@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Db, freshDb } from "../support/db";
 
 const md = readFileSync(path.resolve(__dirname, "../../docs/architecture/ERD_IDENTITY.md"), "utf8");
@@ -45,6 +45,10 @@ let db: Db;
 beforeAll(async () => {
   db = await freshDb();
 }, 60_000);
+
+afterAll(async () => {
+  if (db) await db.close();
+});
 
 describe("ERD matches the implemented database", () => {
   it("documents exactly the identity tables (plus the external auth_users)", () => {

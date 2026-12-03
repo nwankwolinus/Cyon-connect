@@ -10,7 +10,7 @@ import {
 
 const key = Buffer.from("0123456789abcdef0123456789abcdef", "utf8");
 const projectRef = "bpooqfgadtbyeduapwyi";
-let db: Db;
+let db: Db = undefined!;
 
 async function configureVault() {
   await db.query("insert into vault.decrypted_secrets(name,decrypted_secret) values ($1,$2)", [
@@ -63,11 +63,16 @@ async function invoke(
 }
 
 beforeEach(async () => {
+  db = undefined!;
   db = await freshDb();
   await configureVault();
 });
 
-afterEach(async () => db.close());
+afterEach(async () => {
+  const completedDb = db;
+  db = undefined!;
+  if (completedDb) await completedDb.close();
+});
 
 describe("one-time platform admin bootstrap migration", () => {
   it("grants only the fixed PLATFORM_ADMIN ceiling and atomically records audit and closure", async () => {

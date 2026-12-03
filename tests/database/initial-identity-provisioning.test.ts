@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { as, type Db, freshDb, seed } from "../support/db";
 
 const parishName = "SS Joachim and Anne Catholic Church, Ijegun";
-let db: Db;
+let db: Db = undefined!;
 
 beforeEach(async () => {
+  db = undefined!;
   db = await freshDb();
 });
 
-afterEach(async () => db.close());
+afterEach(async () => {
+  const completedDb = db;
+  db = undefined!;
+  if (completedDb) await completedDb.close();
+});
 
 describe("development initial identity provisioning hardening", () => {
   it("retains the historical state and audit objects but the provisioning RPC always fails closed", async () => {

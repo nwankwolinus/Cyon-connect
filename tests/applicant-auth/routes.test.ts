@@ -194,6 +194,16 @@ describe("prospective applicant registration", () => {
     );
     expect(futureBirthday.status).toBe(400);
     expect(mocks.createApplicantAuthIdentity).not.toHaveBeenCalled();
+
+    const overForty = await register(
+      post({
+        email: "applicant@example.test",
+        password: "password-123",
+        dateOfBirth: "1930-01-01",
+      }),
+    );
+    expect(overForty.status).toBe(202);
+    expect(mocks.createApplicantAuthIdentity).toHaveBeenCalledOnce();
   });
 });
 
@@ -359,8 +369,7 @@ describe("password recovery and update", () => {
 
     expect(response.status).toBe(202);
     expect(mocks.resetPasswordForEmail).toHaveBeenCalledWith("applicant@example.test", {
-      redirectTo:
-        "https://cyonssjoachimandanneijegun.netlify.app/auth/callback?flow=recovery",
+      redirectTo: "https://cyonssjoachimandanneijegun.netlify.app/auth/callback?flow=recovery",
     });
   });
 

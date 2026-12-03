@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   getMyMembershipApplicationOverview: vi.fn(),
   isMembershipApplicationOverviewAvailable: vi.fn(),
   isMembershipApplicationSubmissionAvailable: vi.fn(),
+  canReadMembershipReviewQueue: vi.fn(),
+  getTechnicalDirectorWorkspaceAccess: vi.fn(),
 }));
 
 vi.mock("@/modules/applicant-auth/composition", () => ({
@@ -18,6 +20,12 @@ vi.mock("@/modules/membership-application/composition", () => ({
   getMyMembershipApplicationOverview: mocks.getMyMembershipApplicationOverview,
   isMembershipApplicationOverviewAvailable: mocks.isMembershipApplicationOverviewAvailable,
   isMembershipApplicationSubmissionAvailable: mocks.isMembershipApplicationSubmissionAvailable,
+}));
+vi.mock("@/modules/membership-review/composition", () => ({
+  canReadMembershipReviewQueue: mocks.canReadMembershipReviewQueue,
+}));
+vi.mock("@/modules/td-workspace/composition", () => ({
+  getTechnicalDirectorWorkspaceAccess: mocks.getTechnicalDirectorWorkspaceAccess,
 }));
 vi.mock("@/modules/applicant-auth/presentation/sign-out-button", () => ({
   ApplicantSignOutButton: () => createElement("button", { type: "button" }, "Sign out"),
@@ -36,6 +44,10 @@ beforeEach(() => {
   });
   mocks.isMembershipApplicationOverviewAvailable.mockResolvedValue(true);
   mocks.isMembershipApplicationSubmissionAvailable.mockResolvedValue(true);
+  mocks.canReadMembershipReviewQueue.mockResolvedValue(false);
+  mocks.getTechnicalDirectorWorkspaceAccess.mockResolvedValue({
+    kind: "not_technical_director",
+  });
   mocks.getMyMembershipApplicationOverview.mockResolvedValue(emptyOverview);
 });
 
@@ -47,7 +59,8 @@ describe("applicant journey landing", () => {
     const markup = renderToStaticMarkup(await ApplicantPage());
 
     expect(markup).toContain("Begin a membership application");
-    expect(markup).toContain("16–40 years old inclusive");
+    expect(markup).toContain("at least 16 years old");
+    expect(markup).toContain("There is no maximum age");
     expect(markup).toContain("Start Membership Application");
     expect(markup).toContain('href="/applicant/register"');
     expect(markup).toContain('href="/applicant/sign-in"');
@@ -64,7 +77,70 @@ describe("applicant journey landing", () => {
     expect(markup).toContain("you can save progress as a draft and return later");
     expect(markup).toContain("explicitly choose Submit Application");
     expect(markup).not.toContain("temporarily unavailable");
-    expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith("verified-applicant");
+    expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith();
+  });
+
+  it("shows the membership review link to an authorised reviewer", async () => {
+    mocks.canReadMembershipReviewQueue.mockResolvedValueOnce(true);
+
+    const markup = renderToStaticMarkup(await ApplicantPage());
+
+    expect(markup).toContain("Membership review");
+    expect(markup).toContain('href="/membership-review"');
+  });
+
+  it("hides the membership review and Technical Director links from an unauthorised applicant", async () => {
+    const markup = renderToStaticMarkup(await ApplicantPage());
+
+    expect(markup).not.toContain("Membership review");
+    expect(markup).not.toContain('href="/membership-review"');
+    expect(markup).not.toContain("Technical Director Workspace");
+    expect(markup).not.toContain('href="/technical-director"');
+  });
+
+  it("lets an active Technical Director access their own submitted application independently", async () => {
+    mocks.getTechnicalDirectorWorkspaceAccess.mockResolvedValueOnce({
+      kind: "permitted",
+      context: {
+        userEmail: "td@example.test",
+        accountType: "non_member_executive",
+        accountStatus: "active",
+        appointmentReference: "approved-reference",
+        assignedAt: "2026-12-01T00:00:00.000Z",
+        parishName: "SS Joachim and Anne Catholic Church, Ijegun",
+        permissionCodes: ["executive.role.assign"],
+      },
+    });
+    mocks.getMyMembershipApplicationOverview.mockResolvedValueOnce({
+      ...emptyOverview,
+      application: {
+        id: "application-id",
+        reference: "01664c9e-fbdf-4f11-ab15-e033e98994e7",
+        status: "submitted",
+        submittedAt: "2026-11-12T10:00:00.000Z",
+        createdAt: "2026-11-12T09:00:00.000Z",
+      },
+    });
+
+    const markup = renderToStaticMarkup(await ApplicantPage());
+
+    expect(markup).toContain("My Application");
+    expect(markup).toContain("01664c9e-fbdf-4f11-ab15-e033e98994e7");
+    expect(markup).toContain("submitted");
+    expect(markup).toContain("12 November 2026");
+    expect(markup).toContain("Received. The application has not yet been reviewed.");
+    expect(markup).toContain("Technical Director Workspace");
+    expect(markup).toContain('href="/technical-director"');
+    expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith();
+    expect(mocks.getMyMembershipApplicationOverview.mock.calls[0]).toEqual([]);
+  });
+
+  it("fails closed when membership review authorization cannot be checked", async () => {
+    mocks.canReadMembershipReviewQueue.mockRejectedValueOnce(
+      new Error("authorization unavailable"),
+    );
+
+    await expect(ApplicantPage()).rejects.toThrow("authorization unavailable");
   });
 
   it("keeps the read-only overview available but hides application actions when intake is disabled", async () => {
@@ -79,17 +155,17 @@ describe("applicant journey landing", () => {
     );
     expect(markup).not.toContain('href="/applicant/form"');
     expect(markup).not.toContain("You can begin your membership application now");
-    expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith("verified-applicant");
+    expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith();
   });
 
-  it("never uses a client-selected identity for the applicant overview", async () => {
+  it("does not pass a client-selected identity to the applicant overview", async () => {
     mocks.getVerifiedApplicant.mockResolvedValueOnce({
       id: "session-owner",
       email: "owner@example.test",
     });
     await ApplicantPage();
-    expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith("session-owner");
-    expect(mocks.getMyMembershipApplicationOverview).not.toHaveBeenCalledWith("another-applicant");
+    expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith();
+    expect(mocks.getMyMembershipApplicationOverview.mock.calls[0]).toEqual([]);
   });
 
   it("offers to resume a saved draft", async () => {
@@ -159,6 +235,9 @@ describe("applicant journey landing", () => {
       const markup = renderToStaticMarkup(await ApplicantPage());
       expect(markup).toContain(status.replaceAll("_", " "));
       expect(markup).toContain("CYON-TEST-0001");
+      if (status === "submitted") {
+        expect(markup).toContain("Received. The application has not yet been reviewed.");
+      }
       expect(markup).not.toContain("temporarily unavailable");
     },
   );

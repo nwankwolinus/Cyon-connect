@@ -3,12 +3,11 @@ import { createSupabaseApplicantApplicationRepository } from "@/modules/membersh
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 
-vi.mock("@/infrastructure/supabase/admin", () => ({
-  createAdminSupabaseClient: () => ({ rpc: mocks.rpc }),
+vi.mock("@/infrastructure/supabase/server", () => ({
+  createServerSupabaseClient: async () => ({ rpc: mocks.rpc }),
 }));
 
 const lookup = {
-  applicantAuthId: "ae144743-9fd1-43bb-bbaf-3b3128bf113e",
   parishId: "3f1937e0-5f82-44d9-b919-7189649763b2",
   correlationId: "0fbf3fd7-f4ba-4e4b-bffc-eeb12768fba0",
 };
@@ -54,10 +53,12 @@ describe("applicant application overview RPC response validation", () => {
     rpcResponse(emptyOverview);
 
     await expect(
-      createSupabaseApplicantApplicationRepository().getOverview(lookup),
+      createSupabaseApplicantApplicationRepository().getOverview({
+        parishId: lookup.parishId,
+        correlationId: lookup.correlationId,
+      }),
     ).resolves.toEqual(emptyOverview);
     expect(mocks.rpc).toHaveBeenCalledWith("get_my_membership_application_overview", {
-      p_applicant_auth_id: lookup.applicantAuthId,
       p_org_unit_id: lookup.parishId,
       p_correlation_id: lookup.correlationId,
     });
@@ -67,7 +68,10 @@ describe("applicant application overview RPC response validation", () => {
     rpcResponse(savedDraftOverview);
 
     await expect(
-      createSupabaseApplicantApplicationRepository().getOverview(lookup),
+      createSupabaseApplicantApplicationRepository().getOverview({
+        parishId: lookup.parishId,
+        correlationId: lookup.correlationId,
+      }),
     ).resolves.toEqual(savedDraftOverview);
   });
 
@@ -75,7 +79,10 @@ describe("applicant application overview RPC response validation", () => {
     rpcResponse(submittedApplicationOverview);
 
     await expect(
-      createSupabaseApplicantApplicationRepository().getOverview(lookup),
+      createSupabaseApplicantApplicationRepository().getOverview({
+        parishId: lookup.parishId,
+        correlationId: lookup.correlationId,
+      }),
     ).resolves.toEqual(submittedApplicationOverview);
   });
 
@@ -101,7 +108,10 @@ describe("applicant application overview RPC response validation", () => {
     rpcResponse(malformed);
 
     await expect(
-      createSupabaseApplicantApplicationRepository().getOverview(lookup),
+      createSupabaseApplicantApplicationRepository().getOverview({
+        parishId: lookup.parishId,
+        correlationId: lookup.correlationId,
+      }),
     ).rejects.toThrow("application_unavailable");
     expect(errorLog).toHaveBeenCalledOnce();
     expect(errorLog.mock.calls.flat().join(" ")).not.toContain("must not be logged");

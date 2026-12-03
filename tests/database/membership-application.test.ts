@@ -1,7 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { as, freshDb, seed, type Db } from "../support/db";
 
-let db: Db;
+// Each test owns the database assigned by freshDb(); the sentinel keeps failed setup from reusing an earlier instance.
+let db: Db = undefined!;
+
+afterEach(async () => {
+  const completedDb = db;
+  db = undefined!;
+  if (completedDb) await completedDb.close();
+});
+
+const syntheticDobEnvelope = Buffer.from(
+  JSON.stringify({
+    v: 1,
+    alg: "A256GCM",
+    keyId: "test-key-v1",
+    wrappedDek: { nonce: "testnonce12", ciphertext: "synthetic", tag: "synthetictag" },
+    nonce: "testnonce12",
+    ciphertext: "synthetic-ciphertext",
+    tag: "synthetictag",
+  }),
+);
+const withProtectedDob = (args: unknown[]) => [...args, syntheticDobEnvelope, "test-key-v1"];
 
 async function prepareDraftPhoto(ownerId: string, parishId: string): Promise<string> {
   const existingDraft = await db.query<{ id: string }>(
@@ -63,10 +83,10 @@ describe("membership application foundation migration", () => {
     const ownerId = await seed.authUser(db);
     const parishId = await seed.parishId(db);
     await db.query("update auth.users set email_confirmed_at = now() where id = $1", [ownerId]);
-    const emptyOverview = await as(db, "service_role", null, () =>
+    const emptyOverview = await as(db, "authenticated", ownerId, () =>
       db.query<{ result: Record<string, unknown> }>(
-        "select public.get_my_membership_application_overview($1,$2,$3) as result",
-        [ownerId, parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac5"],
+        "select public.get_my_membership_application_overview($1,$2) as result",
+        [parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac5"],
       ),
     );
     expect(emptyOverview.rows[0]?.result).toEqual({
@@ -107,10 +127,10 @@ describe("membership application foundation migration", () => {
         )
       ).rows[0]?.count,
     ).toBe(0);
-    const ownOverview = await as(db, "service_role", null, () =>
+    const ownOverview = await as(db, "authenticated", ownerId, () =>
       db.query<{ result: Record<string, unknown> }>(
-        "select public.get_my_membership_application_overview($1,$2,$3) as result",
-        [ownerId, parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac4"],
+        "select public.get_my_membership_application_overview($1,$2) as result",
+        [parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac4"],
       ),
     );
     expect(ownOverview.rows[0]?.result.application).toBeNull();
@@ -214,8 +234,8 @@ describe("membership application foundation migration", () => {
     const photoId = await prepareDraftPhoto(ownerId, parishId);
     const submitted = await as(db, "service_role", null, () =>
       db.query<{ application_status: string }>(
-        "select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)",
-        [
+        "select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        withProtectedDob([
           ownerId,
           parishId,
           { identity: { firstName: "Synthetic" } },
@@ -224,14 +244,15 @@ describe("membership application foundation migration", () => {
           "27b23654-16c9-4c50-8d35-8b44ef42b123",
           photoId,
           true,
-        ],
+          false,
+        ]),
       ),
     );
     expect(submitted.rows[0]?.application_status).toBe("submitted");
-    const overview = await as(db, "service_role", null, () =>
+    const overview = await as(db, "authenticated", ownerId, () =>
       db.query<{ result: { application: Record<string, unknown> } }>(
-        "select public.get_my_membership_application_overview($1,$2,$3) as result",
-        [ownerId, parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac4"],
+        "select public.get_my_membership_application_overview($1,$2) as result",
+        [parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac4"],
       ),
     );
     expect(overview.rows[0]?.result.application).toMatchObject({
@@ -266,6 +287,122 @@ describe("membership application foundation migration", () => {
     ).rejects.toThrow(/application_already_open/i);
   }, 60_000);
 
+  it("returns a non-member executive's own submitted application and isolates other applicants", async () => {
+    db = await freshDb();
+    const { ownerId, parishId, public_reference: reference } = await createSubmittedApplication();
+    await db.query("update auth.users set email_confirmed_at = now() where id = $1", [ownerId]);
+    await seed.nonMemberExecutiveAccount(db, ownerId, "active");
+
+    const ownOverview = await as(db, "authenticated", ownerId, () =>
+      db.query<{ result: { application: Record<string, unknown> } }>(
+        "select public.get_my_membership_application_overview($1,$2) as result",
+        [parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac6"],
+      ),
+    );
+    expect(ownOverview.rows[0]?.result.application).toMatchObject({
+      reference,
+      status: "submitted",
+    });
+    expect(
+      (
+        await db.query<{ count: number }>(
+          "select count(*)::int as count from public.members where id in (select member_id from public.user_accounts where auth_user_id=$1)",
+          [ownerId],
+        )
+      ).rows[0]?.count,
+    ).toBe(0);
+
+    const anotherApplicant = await seed.authUser(db);
+    await db.query("update auth.users set email_confirmed_at = now() where id = $1", [
+      anotherApplicant,
+    ]);
+    const isolatedOverview = await as(db, "authenticated", anotherApplicant, () =>
+      db.query<{ result: { application: unknown } }>(
+        "select public.get_my_membership_application_overview($1,$2) as result",
+        [parishId, "72166bd6-ef2b-42b4-bbd6-04b02653fac7"],
+      ),
+    );
+    expect(isolatedOverview.rows[0]?.result.application).toBeNull();
+
+    await expect(
+      as(db, "anon", null, () =>
+        db.query("select public.get_my_membership_application_overview($1,$2)", [
+          parishId,
+          "72166bd6-ef2b-42b4-bbd6-04b02653fac9",
+        ]),
+      ),
+    ).rejects.toThrow(/permission denied/i);
+    await expect(
+      as(db, "service_role", null, () =>
+        db.query("select public.get_my_membership_application_overview($1,$2)", [
+          parishId,
+          "72166bd6-ef2b-42b4-bbd6-04b02653fac0",
+        ]),
+      ),
+    ).rejects.toThrow(/permission denied/i);
+
+    await expect(
+      as(db, "authenticated", anotherApplicant, () =>
+        db.query("select public.get_my_membership_application_overview($1,$2,$3)", [
+          ownerId,
+          parishId,
+          "72166bd6-ef2b-42b4-bbd6-04b02653fac8",
+        ]),
+      ),
+    ).rejects.toThrow(/function public.get_my_membership_application_overview.*does not exist/i);
+  }, 60_000);
+
+  it("submits a minor application with an atomic pending consent gate and retires the ungated RPC", async () => {
+    db = await freshDb();
+    const ownerId = await seed.authUser(db);
+    const parishId = await seed.parishId(db);
+    await db.query("update auth.users set email_confirmed_at = now() where id = $1", [ownerId]);
+    const photoId = await prepareDraftPhoto(ownerId, parishId);
+    const submitted = await as(db, "service_role", null, () =>
+      db.query<{ application_id: string }>(
+        "select application_id from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10)",
+        withProtectedDob([
+          ownerId,
+          parishId,
+          { identity: { firstName: "Synthetic Minor" } },
+          Buffer.alloc(32, 51),
+          Buffer.alloc(32, 52),
+          "37b23654-16c9-4c50-8d35-8b44ef42b123",
+          photoId,
+          true,
+        ]),
+      ),
+    );
+    const state = await db.query<{ guidance_consent_required: boolean; status: string }>(
+      `select a.guidance_consent_required, c.status
+       from membership_private.applications a
+       join membership_private.application_guidance_consent c on c.application_id=a.id
+       where a.id=$1`,
+      [submitted.rows[0]!.application_id],
+    );
+    expect(state.rows).toEqual([{ guidance_consent_required: true, status: "pending" }]);
+    await expect(
+      db.query(
+        "update membership_private.applications set status='approved',screening_outcome='not_duplicate' where id=$1",
+        [submitted.rows[0]!.application_id],
+      ),
+    ).rejects.toThrow("eligibility_assertion_unavailable");
+    await expect(
+      as(db, "service_role", null, () =>
+        db.query("select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)", [
+          ownerId,
+          parishId,
+          { identity: { firstName: "Synthetic" } },
+          Buffer.alloc(32, 1),
+          Buffer.alloc(32, 2),
+          "47b23654-16c9-4c50-8d35-8b44ef42b123",
+          photoId,
+          true,
+        ]),
+      ),
+    ).rejects.toThrow(/permission denied/i);
+  }, 60_000);
+
   it("keeps private application tables default-deny, including for service_role", async () => {
     db = await freshDb();
     const tables = await db.query<{ tablename: string; rowsecurity: boolean }>(
@@ -275,8 +412,16 @@ describe("membership application foundation migration", () => {
     expect(tables.rows.map(({ tablename }) => tablename)).toEqual([
       "application_data",
       "application_drafts",
+      "application_eligibility_assertions",
+      "application_guidance_consent",
+      "application_guidance_consent_evidence_refs",
+      "application_guidance_consent_history",
       "application_history",
+      "application_member_associations",
+      "application_member_decisions",
       "application_photos",
+      "application_review_recusals",
+      "application_screening_history",
       "applications",
       "photo_cleanup_request_replays",
       "security_audit_events",
@@ -382,7 +527,7 @@ describe("membership application foundation migration", () => {
       db.query(`update membership_private.applications set status = 'approved' where id = $1`, [
         app.id,
       ]),
-    ).rejects.toThrow(/check constraint/i);
+    ).rejects.toThrow(/eligibility_assertion_unavailable/i);
   }, 60_000);
 
   it("rejects DOB keys in ordinary payload and protects history and audit from mutation", async () => {
@@ -444,7 +589,7 @@ describe("membership application foundation migration", () => {
     ).rejects.toThrow(/duplicate key/i);
   }, 60_000);
 
-  it("allows omission of DOB storage while retaining the envelope pair constraint", async () => {
+  it("keeps legacy DOB storage nullable but rejects partial or malformed protected envelopes", async () => {
     db = await freshDb();
     const app = await createSubmittedApplication();
     await db.query(
@@ -465,7 +610,7 @@ describe("membership application foundation migration", () => {
         `update membership_private.application_data set dob_envelope = decode('01','hex') where application_id = $1`,
         [app.id],
       ),
-    ).rejects.toThrow(/check constraint/i);
+    ).rejects.toThrow(/application_dob_envelope_invalid/i);
   }, 60_000);
 
   it("commits the application, submission history, audit, and idempotency row in one service-only RPC", async () => {
@@ -483,16 +628,20 @@ describe("membership application foundation migration", () => {
         application_reference: string;
         application_status: string;
         was_replay: boolean;
-      }>(`select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)`, [
-        ownerId,
-        parishId,
-        { identity: { firstName: "Synthetic" } },
-        keyDigest,
-        payloadDigest,
-        correlationId,
-        photoId,
-        true,
-      ]);
+      }>(
+        `select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        withProtectedDob([
+          ownerId,
+          parishId,
+          { identity: { firstName: "Synthetic" } },
+          keyDigest,
+          payloadDigest,
+          correlationId,
+          photoId,
+          true,
+          false,
+        ]),
+      );
     await expect(as(db, "authenticated", ownerId, submit)).rejects.toThrow(/permission denied/i);
     const first = await as(db, "service_role", null, submit);
     const replay = await as(db, "service_role", null, submit);
@@ -518,13 +667,15 @@ describe("membership application foundation migration", () => {
         (select passport_photo_id from membership_private.application_data where application_id=$1) passport_photo_id`,
       [first.rows[0]?.application_id],
     );
-    expect(related.rows[0]).toEqual({
+    const { envelope, ...summary } = related.rows[0]!;
+    expect(summary).toEqual({
       histories: 1,
       audits: 1,
       idempotencies: 1,
-      envelope: null,
       passport_photo_id: photoId,
     });
+    expect(envelope).toBeInstanceOf(Uint8Array);
+    expect(Buffer.from(envelope!).toString("utf8")).not.toContain("dateOfBirth");
     const identityRows = await db.query<{ members: number; accounts: number }>(
       `select (select count(*)::int from public.members) members,
               (select count(*)::int from public.user_accounts) accounts`,
@@ -544,16 +695,20 @@ describe("membership application foundation migration", () => {
     await prepareDraftPhoto(ownerId, parishId);
     const otherPhotoId = await prepareDraftPhoto(otherId, parishId);
     const attempt = (photoId: string) =>
-      db.query("select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)", [
-        ownerId,
-        parishId,
-        { identity: { firstName: "Synthetic" } },
-        Buffer.alloc(32, 41),
-        Buffer.alloc(32, 42),
-        "16df021b-4ab6-41bf-9393-d45ed1804ee9",
-        photoId,
-        true,
-      ]);
+      db.query(
+        "select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        withProtectedDob([
+          ownerId,
+          parishId,
+          { identity: { firstName: "Synthetic" } },
+          Buffer.alloc(32, 41),
+          Buffer.alloc(32, 42),
+          "16df021b-4ab6-41bf-9393-d45ed1804ee9",
+          photoId,
+          true,
+          false,
+        ]),
+      );
     await expect(
       as(db, "service_role", null, () => attempt("45c43b66-4fcb-43e3-b0c7-d5620297099b")),
     ).rejects.toThrow(/valid_applicant_photo_required/i);
@@ -584,16 +739,20 @@ describe("membership application foundation migration", () => {
     const photoId = await prepareDraftPhoto(ownerId, parishId);
     await expect(
       as(db, "service_role", null, () =>
-        db.query(`select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)`, [
-          ownerId,
-          parishId,
-          { identity: { firstName: "Synthetic" } },
-          Buffer.alloc(32, 10),
-          Buffer.alloc(32, 11),
-          "50b3bb43-04cd-4eca-b9d9-883ec4f94501",
-          photoId,
-          true,
-        ]),
+        db.query(
+          `select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          withProtectedDob([
+            ownerId,
+            parishId,
+            { identity: { firstName: "Synthetic" } },
+            Buffer.alloc(32, 10),
+            Buffer.alloc(32, 11),
+            "50b3bb43-04cd-4eca-b9d9-883ec4f94501",
+            photoId,
+            true,
+            false,
+          ]),
+        ),
       ),
     ).rejects.toThrow(/synthetic audit failure/i);
     const counts = await db.query<{
@@ -634,45 +793,57 @@ describe("membership application foundation migration", () => {
       "61f30d91-ec65-43ec-ac84-b7fc4f6a8c33",
       photoId,
       true,
+      false,
     ];
     await as(db, "service_role", null, () =>
-      db.query("select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)", args),
+      db.query(
+        "select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        withProtectedDob(args),
+      ),
     );
     await expect(
       as(db, "service_role", null, () =>
-        db.query("select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)", [
-          args[0],
-          args[1],
-          args[2],
-          args[3],
-          Buffer.alloc(32, 7),
-          args[5],
-          args[6],
-          true,
-        ]),
+        db.query(
+          "select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+          withProtectedDob([
+            args[0],
+            args[1],
+            args[2],
+            args[3],
+            Buffer.alloc(32, 7),
+            args[5],
+            args[6],
+            true,
+            false,
+          ]),
+        ),
       ),
     ).rejects.toThrow(/idempotency_payload_conflict/i);
 
     const unverified = await seed.authUser(db);
     await expect(
       as(db, "service_role", null, () =>
-        db.query("select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)", [
-          unverified,
-          parishId,
-          args[2],
-          Buffer.alloc(32, 8),
-          Buffer.alloc(32, 9),
-          args[5],
-          "a7a2e9ed-c781-4f4f-a88d-252a7959fe74",
-          false,
-        ]),
+        db.query(
+          "select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+          withProtectedDob([
+            unverified,
+            parishId,
+            args[2],
+            Buffer.alloc(32, 8),
+            Buffer.alloc(32, 9),
+            args[5],
+            "a7a2e9ed-c781-4f4f-a88d-252a7959fe74",
+            false,
+            false,
+          ]),
+        ),
       ),
     ).rejects.toThrow(/verified_applicant_required/i);
     await expect(
       as(db, "authenticated", ownerId, () =>
         db.query(
-          "select * from public.submit_membership_application($1,$2,$3,$4,$5,$6,$7,$8)",
-          args,
+          "select * from public.submit_membership_application_with_protected_dob($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+          withProtectedDob(args),
         ),
       ),
     ).rejects.toThrow(/permission denied/i);

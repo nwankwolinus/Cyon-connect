@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminSupabaseClient } from "@/infrastructure/supabase/admin";
+import { createServerSupabaseClient } from "@/infrastructure/supabase/server";
 import type {
   ApplicantApplicationOverview,
   MembershipApplicationDraftPayload,
@@ -157,18 +158,14 @@ export function createSupabaseApplicantApplicationRepository() {
     },
 
     async getOverview(input: {
-      applicantAuthId: string;
       parishId: string;
       correlationId: string;
     }): Promise<ApplicantApplicationOverview> {
-      const { data, error } = await createAdminSupabaseClient().rpc(
-        "get_my_membership_application_overview",
-        {
-          p_applicant_auth_id: input.applicantAuthId,
-          p_org_unit_id: input.parishId,
-          p_correlation_id: input.correlationId,
-        },
-      );
+      const client = await createServerSupabaseClient();
+      const { data, error } = await client.rpc("get_my_membership_application_overview", {
+        p_org_unit_id: input.parishId,
+        p_correlation_id: input.correlationId,
+      });
       if (error) {
         const databaseErrorCode =
           typeof error.code === "string" && /^[A-Z0-9]{5,8}$/.test(error.code)

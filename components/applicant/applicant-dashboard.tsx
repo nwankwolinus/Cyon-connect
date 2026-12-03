@@ -22,20 +22,42 @@ type ApplicantDashboardProps = {
   readonly overview: ApplicantApplicationOverview | null;
   readonly serviceUnavailable?: boolean;
   readonly submissionEnabled?: boolean;
+  readonly showReviewQueueLink?: boolean;
+  readonly showTechnicalDirectorLink?: boolean;
 };
 
 export function ApplicantDashboard({
   overview,
   serviceUnavailable = false,
   submissionEnabled = false,
+  showReviewQueueLink = false,
+  showTechnicalDirectorLink = false,
 }: ApplicantDashboardProps) {
   const isNewApplicant = Boolean(overview && !overview.application && !overview.draft);
 
   return (
     <main className="applicant-page-enter flex min-h-screen flex-col bg-[#f7f8f4]">
-      <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
         <ParishCyonBrand />
-        <ApplicantSignOutButton />
+        <div className="flex flex-wrap items-center gap-4">
+          {showTechnicalDirectorLink ? (
+            <Link
+              href="/technical-director"
+              className="text-sm font-semibold text-emerald-900 underline"
+            >
+              Technical Director Workspace
+            </Link>
+          ) : null}
+          {showReviewQueueLink ? (
+            <Link
+              href="/membership-review"
+              className="text-sm font-semibold text-emerald-900 underline"
+            >
+              Membership review
+            </Link>
+          ) : null}
+          <ApplicantSignOutButton />
+        </div>
       </header>
       <section
         className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-12"

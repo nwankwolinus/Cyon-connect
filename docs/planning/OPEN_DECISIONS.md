@@ -53,16 +53,16 @@ The decisions below remain open unless marked otherwise. Membership duplicate-sc
 
 # Identity database decisions (Sprint 1B.1)
 
-| ID   | Decision / issue                                                                                                                                                  | Status                                                                          | Owner                      |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------- |
-| ID-1 | Membership identifier (FR-MEM-003): format, uniqueness scope (global or per parish), when it is assigned                                                          | OPEN; not implemented, the UUID `members.id` is the only identifier today       | Secretary / President      |
-| ID-2 | Design of member-profile/application PII representation and field-level access (FR-MEM-006, FR-MEM-012, FR-PRI-003); MLD-16 content and requiredness are approved | OPEN: technical design; MLD-16 classifications recorded                         | Engineering with Secretary |
-| ID-3 | Controlled procedure to erase or re-link an auth identity while keeping history (database currently forbids both)                                                 | OPEN                                                                            | Engineering / stakeholders |
-| ID-4 | Should membership status (suspended, archived) also block data access, or only account status? (only account status gates RLS today)                              | OPEN for database/RLS; application own-context policy recorded for Sprint 1B.2C | Secretary / President      |
-| ID-5 | Member transfer between parishes and how history is kept (ADR-007)                                                                                                | OPEN                                                                            | Stakeholders               |
-| ID-6 | Confirm account status vocabulary (derived from FR-SEC-004 verbs: pending_activation, active, suspended, deactivated) and what "recovery" means as a state        | OPEN: needs confirmation                                                        | Project owner              |
-| ID-7 | Confirm members always belong to a parish (interim CHECK) and the real names/identity of the deanery and archdiocese above the parish                             | OPEN                                                                            | Stakeholders               |
-| ID-8 | Confirm the seeded parish reference row name ("SS Joachim and Anne Catholic Church, Ijegun")                                                                      | OPEN                                                                            | Project owner              |
+| ID   | Decision / issue                                                                                                                                                  | Status                                                                                                                                                                                                                    | Owner                                        |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| ID-1 | Membership identifier (FR-MEM-003): format, uniqueness scope (global or per parish), when it is assigned                                                          | CLOSED — Stage 3.4C.4: globally unique opaque UUID `public.members.id`, generated on member creation; immutable and never reused because physical deletion is denied. No separate display number is approved or required. | Engineering decision consistent with ADR-008 |
+| ID-2 | Design of member-profile/application PII representation and field-level access (FR-MEM-006, FR-MEM-012, FR-PRI-003); MLD-16 content and requiredness are approved | OPEN: technical design; MLD-16 classifications recorded                                                                                                                                                                   | Engineering with Secretary                   |
+| ID-3 | Controlled procedure to erase or re-link an auth identity while keeping history (database currently forbids both)                                                 | OPEN                                                                                                                                                                                                                      | Engineering / stakeholders                   |
+| ID-4 | Should membership status (suspended, archived) also block data access, or only account status? (only account status gates RLS today)                              | OPEN for database/RLS; application own-context policy recorded for Sprint 1B.2C                                                                                                                                           | Secretary / President                        |
+| ID-5 | Member transfer between parishes and how history is kept (ADR-007)                                                                                                | OPEN                                                                                                                                                                                                                      | Stakeholders                                 |
+| ID-6 | Confirm account status vocabulary (derived from FR-SEC-004 verbs: pending_activation, active, suspended, deactivated) and what "recovery" means as a state        | OPEN: needs confirmation                                                                                                                                                                                                  | Project owner                                |
+| ID-7 | Confirm members always belong to a parish (interim CHECK) and the real names/identity of the deanery and archdiocese above the parish                             | OPEN                                                                                                                                                                                                                      | Stakeholders                                 |
+| ID-8 | Confirm the seeded parish reference row name ("SS Joachim and Anne Catholic Church, Ijegun")                                                                      | OPEN                                                                                                                                                                                                                      | Project owner                                |
 
 ## Project-owner approvals — Sprint 1B.2C (application use-case scope)
 
@@ -102,6 +102,7 @@ An existing-member potential match must be resolved through authorized review be
 - Exact permission identifiers, permission assignment/persistence, and scope representation remain implementation design work; the approved policy boundaries are Secretary routine review, President final authority on escalated/disputed cases, no implied authority for other executives or `PLATFORM_ADMIN`, and explicit server-side permission/scope checks.
 - Application-state/current-outcome representation and its authority relative to append-only business review history; implementation of the owner-approved one-transaction approval/member-creation/audit boundary; detailed resubmission eligibility and branching; duplicate-detection criteria, permissible evidence, persisted review representation, and authorized disposition. Candidate-baseline `FR-MEM-002`/`FR-SEC-003` state a person-level invariant, but schema keys cannot prove that two records represent different people. Implement the approved screening outcomes and gate; possible or insufficient evidence blocks association and creation. Do not infer person uniqueness from FKs or application/member-link uniqueness.
 - Account activation source/target states, identity verification, user confirmation, expiry, retries, and failure handling.
+
 - Owner-approved new-member status is `active` as approved membership only; it does not activate an account or itself authorize access. Before exposing the workflow, enforce required account activation on every access path. For a confirmed existing match, associate an `active` member without changing status; do not change `pending`, `inactive`, `suspended`, or `archived` members absent a separate approved disposition. Application-to-member cardinality and historical/correction representation remain implementation details.
 - The application outcome source of truth versus review history, stale-decision conflict semantics, submission idempotency key/payload behavior, and whether approval/member creation can remain within one database transaction or needs a separately designed durable recovery path.
 - Audit retention owner and period, access matrix for membership versus security events, parish versus cross-parish scope, masking, append-only enforcement, disposal/legal-hold policy, denied-event reliability and its failure handling, incident review/escalation ownership, and applicable privacy/legal requirements.
@@ -122,7 +123,7 @@ The Project Owner approved the following development-planning decisions in the p
 - **Affected requirements:** `FR-MEM-001`, `FR-MEM-006`, `FR-MEM-012`, `FR-PRI-001`–`005`, and applicable `FR-SEC-024`–`026`.
 - **Already resolved:** field-by-field requiredness and conditional details; verified Auth email is used without duplicate entry by default; no supporting-document upload other than the separately owner-approved mandatory passport photograph; and no freeform additional field is permitted.
 - **Stage 2 accepted; Stage 3 dependencies:** the form representation, conditional presentation, Auth-email display, and 52-entry Archdiocesan society options are implemented and accepted. Persisted application representation, server-side validation, Auth-email association/change handling, field-level access, privacy/masking, retention, secure persistence, and submission controls remain to be designed and verified. The directory does not establish active local chapters.
-- **Owner decision required only for a future change:** any additional field, a minimum/maximum age eligibility limit, new supporting-document requirement, extra marital-information field, or change to an approved classification must follow the requirements/decision process. Do not add these by implementation convention.
+- **Current age policy resolved by the Stage 3.1A Technical Director decision (25 November 2026):** minimum age 16, no maximum, and ages 16–17 eligible subject to applicable guidance consent. A future policy change must follow the requirements/decision process. The consent-provider authority, verification method, and evidence format remain open until confirmed against authoritative CYON/parish safeguarding requirements. Other field, supporting-document, and classification changes still require the applicable decision process.
 - **CYON policy/operational clarification:** privacy notice and lawful handling, retention/disposal and emergency-contact purpose/notice handling require appropriate CYON clarification before applicant PII is accepted; this record does not invent a legal basis or retention period.
 - **Safe interim behavior:** preserve the approved classifications and accepted form. Form entries remain temporary client-side state; do not enable application submission, persistence, or reviewer exposure until privacy, access, retention, and secure-persistence controls are designed and verified. Account registration remains distinct from the full membership application.
 
@@ -161,7 +162,7 @@ The S3D table above is retained as decision history only. The owner has resolved
 - The Project Owner reports the S3D-02B professional prerequisites were cleared. Recover and retain the assessment and its approved conclusions for traceability; do not request reapproval or infer missing findings.
 - Recover the already-approved category-specific retention periods and audit schedule required by S3D-06A–E. No duration is inferred or newly selected.
 - The Project Owner reports the S3D-05C security prerequisite was cleared. Recover its assessment evidence and verify the managed KMS/envelope-encryption configuration before DOB persistence/deployment; keep dependent functionality disabled until verifiable.
-- Implement S3D-03/04 explicit, auditable, parish-scoped grants and role boundaries, including Parish Priest grant/revocation authorisation, default deny, PRO response minimisation, and revocation. Implementation is not evidenced.
+- Implement the current S3D-03/04 boundaries and the superseding Stage 3.2A Technical Director role/permission provisioning direction; retain explicit, auditable, parish-scoped grants, default deny, PRO response minimisation, and revocation. Implementation is not evidenced. See the Stage 3.2A authority decision register below; older Parish Priest grantor wording is historical.
 - Implement S3D-07 duplicate evidence and resolution workflow. No operational matcher/reviewer path is evidenced; unresolved cases cannot reach approval or member creation.
 - Complete S3D-08 status transitions/history and S3D-09 privacy-safe notifications. Local submission, idempotency, private draft save/resume, and applicant status-summary operations exist but are not deployed or accepted; reviewer access paths remain unimplemented.
 
@@ -176,3 +177,173 @@ The owner has now approved retention of unsubmitted draft payloads for **30 days
 The owner has subsequently approved a passport photograph as mandatory before submission. This supersedes the earlier Stage 1 statement that no supporting documents were required only for this specific photograph; no other applicant-document upload is approved. The operative terms are in §19 of [STAGE_3_OWNER_APPROVED_REQUIREMENTS.md](STAGE_3_OWNER_APPROVED_REQUIREMENTS.md). Draft photographs follow the approved 30-day inactivity period. Retention of submitted photographs remains unresolved and must not be inferred as 30 days. The migration queues expired draft objects, but Supabase Storage objects must be removed through the Storage API; a reliable scheduled cleanup worker and its deployment/configuration must be verified before relying on physical disposal. This is a technical dependency, not a reopened owner decision.
 
 **Cleanup dependency status update:** The worker, lease/retry RPCs, HMAC-authenticated endpoint, and 15-minute schedule are now implemented locally in migration `20261115100000_membership_application_photo_cleanup.sql`. Before 30-day object deletion is operational, verify hosted `pg_net`, Vault URL/key provisioning, endpoint deployment, schedule execution, and Storage API deletion. The submitted-photo retention decision remains open.
+
+### Stage 3.2A register — historical snapshot, superseded by Stage 3.2B
+
+The Stage 3.2A register below records the status before the Project Owner explicitly confirmed Technical Director identity and governance authority. Its status is historical; the current disposition follows.
+
+| Decision ID | Question as recorded at Stage 3.2A                                                 | Stage 3.2A status (historical)                                                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TD-01       | Are Technical Admin and Technical Director the same position?                      | Open then; **CLOSED — PROJECT OWNER APPROVED** in Stage 3.2B. Canonical title: Technical Director.                                                             |
+| TD-02       | Who is the Project Owner / Technical Director, and who appoints initial authority? | Owner's governance position is confirmed; Auth identity linkage/bootstrap remains an implementation blocker.                                                   |
+| TD-03       | Succession and emergency replacement                                               | Principle closed: legitimate organizational appointment and controlled transfer; no automatic Priest/President succession. Operational procedure remains open. |
+| TD-04       | Exact action-to-role mapping                                                       | Open where existing approved requirements do not settle the mapping.                                                                                           |
+| TD-05       | Grant lifecycle, revocation timing, active sessions and delegation                 | Open implementation/policy detail.                                                                                                                             |
+| TD-06       | PRO communication projection                                                       | Open governance decision.                                                                                                                                      |
+| TD-07       | Security-audit reader and retention                                                | Open governance decision.                                                                                                                                      |
+| TD-08       | Conflict of interest and fallback                                                  | Self-review prohibited; conflict requires recusal and an independent authorized route. Exact fallback remains open.                                            |
+| TD-09       | Parish appointment evidence and role-change source                                 | Open governance/implementation detail.                                                                                                                         |
+| TD-10       | Escalation routes                                                                  | Secretary routine and President escalated/disputed policy preserved; special-case routing remains open.                                                        |
+
+### Current Stage 3.2B decision status
+
+**CLOSED — PROJECT OWNER APPROVED**
+
+- Technical Admin and Technical Director are the same position; use Technical Director as canonical title.
+- Project Owner confirms they are the Technical Director in the CYON Connect governance process.
+- Technical Director is the apex executive role-assignment authority and assigns roles to approved executives, including Parish Priest and President.
+- Technical Director authorizes/provisions and revokes executive permissions and roles, with traceable changes and explicit parish scope where applicable.
+- Earlier Parish Priest grantor language is superseded where it conflicts with this authority model.
+- Provisioning authority does not grant applicant data, review decisions, safeguarding, business-history, security-audit, or platform-infrastructure access.
+- `PLATFORM_ADMIN` is distinct and conveys no CYON executive appointment or membership-review permission.
+- Role assignment and permission grant are separate. Technical Director does not receive a blanket application permission bundle.
+- Technical Director replacement requires legitimate organizational appointment and controlled authority transfer; neither Parish Priest nor President automatically succeeds.
+- Reviewers may not decide their own application; conflicted reviewers must recuse and an independent authorized decision-maker/path is required.
+
+**OPEN — IMPLEMENTATION DETAIL / IMPLEMENTATION BLOCKER**
+
+- Verify and securely link the owner-confirmed Technical Director to a Supabase Auth identity. No email, UUID, or linked account is recorded here.
+- Design a controlled, attributable first-authority bootstrap that cannot be established by public signup, client metadata, or `PLATFORM_ADMIN` substitution. No provisioning is executed in this documentation stage.
+- Define appointment-source references, exact parish-scope representation, grant expiration/renewal, revocation effects on sessions and in-flight operations, and audit event implementation.
+
+**OPEN — GOVERNANCE DECISION REQUIRED**
+
+- Exact per-action role mappings where existing approved requirements do not settle them. Secretary routine-review direction is established; queue/detail projections and approve/reject grant semantics require explicit action mapping. President's final authority for escalated/disputed cases does not imply routine authority. Parish Priest permissions remain explicit-grant-only. Other executive roles remain deny-by-default. PRO receives communication-only minimum data; assignment and field projection need approval.
+- Whether the Technical Director may provision an application permission to their own identity. Provisioning authority itself grants no application access; self-provisioning remains denied unless an explicit governance policy approves a controlled process.
+- Operational succession/emergency procedure, executive appointment evidence source, and authority revocation/replacement steps.
+- Conflict criteria and independent fallback for conflicts involving the Technical Director or designated decision-maker.
+- Case routing for safeguarding concerns, identity ambiguity, policy exceptions, technical incidents, and cases with no independent reviewer. Technical Director is not the universal membership escalation authority.
+- Security-audit reader designation, scope, and retention. Business review history and security audit remain separate.
+- Safeguarding information access and raw consent-evidence policy. Age/consent requirements remain unchanged; no safeguarding procedure is invented.
+
+The Project Owner-approved hierarchy is now the authoritative governance baseline. **Historical status at Stage 3.2B:** Stage 3.3 had not started and required explicit Project Owner approval. The current Stage 3.3 design status and remaining implementation gates are recorded in the addendum below. Unresolved action mappings remain deny-by-default; they do not reopen the closed hierarchy decisions.
+
+The age and safeguarding policy remains as recorded in Stage 3.1A: minimum age 16, no maximum, ages 16–17 subject to linked guidance consent. Provider/verifier/evidence details remain unresolved. This register adds no requirement IDs.
+
+**Stage 3.4C.4 closure:** ID-1 is closed using the existing database-generated immutable global UUID `public.members.id` as FR-MEM-003's canonical membership identifier; no human-readable number is currently required. ID-2 remains open for protected profile design and field-level access. Person-level uniqueness remains a workflow invariant because the approved model has no authoritative natural-person key; weak attributes must not be used as unique keys. The append-only case recusal mechanism is implemented by `20261126130000_membership_review_recusal.sql`, but conflict criteria, reassignment/fallback authority, and post-decision correction remain unresolved. Approval-time age revalidation remains an implementation blocker: no DOB is currently persisted and no verified KMS-backed evaluator exists. The existing verified-consent guard does not establish age eligibility; approval must remain operationally disabled until the KMS-backed check is implemented and verified.
+
+## Stage 3.3 authorization architecture — implementation gates (25 November 2026)
+
+Stage 3.3 records a design baseline only. These items remain open and deny-by-default where they affect access; this addendum does not create new business decisions or requirement identifiers.
+
+**OPEN — GOVERNANCE DECISION REQUIRED**
+
+- Complete action-to-role mappings and approve the exact queue, detail, contact, consent, escalation, match-resolution, business-history, and audit-reader permissions. Existing Secretary/President/PRO boundaries remain as recorded in the Stage 3.2B governance baseline; they do not imply unlisted permissions.
+- Approve the conflict fallback for a conflicted designated reviewer, including a conflict involving the Technical Director or designated escalation authority.
+- Confirm appointment-source authority/evidence reference and the operational process for organizational-unit deactivation, application transfer, and any future Deanery/Archdiocese scope.
+- Decide safeguarding evidence access, reviewer purpose, and audit reader/scope/retention.
+
+**OPEN — IMPLEMENTATION DETAIL / IMPLEMENTATION BLOCKER**
+
+- Verify and link the owner-confirmed Technical Director to a Supabase Auth identity; design a controlled first-authority bootstrap independent of the target account's unverified claims. No email/UUID is recorded and no account is linked by Stage 3.3.
+- Define exact grant record lifecycle, expiry/renewal semantics without an assumed duration, revocation effect on in-flight transactions/sessions/caches, and durable denied-attempt logging.
+- Implement and test authorization against current account, role assignment, explicit grant, and persisted exact-parish scope; validate RLS, effective grants, private-schema exposure, and function-owner constraints.
+- Validate managed Supabase behavior only in a separately approved environment; no hosted verification was performed in Stage 3.3.
+
+The Stage 3.3 design is recorded in `docs/planning/SPRINT_3_STAGE_3_3_AUTHORIZATION_ARCHITECTURE_REPORT.md`. **Historical Stage 3.4 attempt:** the Project Owner had authorized the stage, but work stopped before implementation because policy prerequisites were unresolved; see `docs/planning/SPRINT_3_STAGE_3_4_REVIEW_QUEUE_IMPLEMENTATION_REPORT.md`. Stage 3.4A now resolves those policy decisions and adds the current technical prerequisites below. Its hard stop requires separate explicit approval before Stage 3.4 is resumed. No directive permits inventing permissions, fabricating identities, or bypassing RLS.
+
+## Stage 3.4 prerequisite gate (25 November 2026)
+
+**IMPLEMENTATION BLOCKER — resolve before protected staff reads**
+
+- Approve exact, distinct queue-read and detail-read permission identifiers and role/scope eligibility. Candidate codes in the RBAC architecture are not approved.
+- Establish an approved CYON executive role/grant representation and runtime authorization path. The existing `PLATFORM_ADMIN` authorization tables are not that system.
+- Verify the Technical Director bootstrap or another explicitly authorized scoped test reviewer without inventing account identities. No reviewer was provisioned.
+- Approve the queue/detail data projection before exposing applicant fields. The smallest defensible projection may be proposed for review but does not replace authorization approval.
+
+Until resolved, application data remains private and all staff reads remain denied. Stage 3.4 has not implemented a deny-only API or changed database access.
+
+## Stage 3.4A authorization decision reconciliation
+
+The Stage 3.3 open-policy list above is a historical snapshot. The Project Owner's subsequent Stage 3.4A decisions close the queue/detail/approve/reject position mapping (Secretary, President, PRO), the subordinate President provisioning authority, audit readers (Technical Director/President), safeguarding readers (Technical Director/President), consent-evidence readers (Technical Director/President/Secretary), manual Youth Chaplain executive-list source, one-time TD bootstrap direction, contingency delegation policy, and ordered handover rule. See `SPRINT_3_STAGE_3_4A_OWNER_APPROVED_AUTHORIZATION_POLICY.md`.
+
+**OPEN — IMPLEMENTATION DETAIL / BLOCKER**
+
+- Verify the Technical Director's actual Auth identity and the Supabase dashboard owner metadata. The governance confirmation is not technical identity/account verification.
+- Resolve the actual initial Ijegun Parish UUID using a verified target database. Migration source assigns UUIDs with `gen_random_uuid()` and does not contain a literal value.
+- Implement the single-use bootstrap, executive role/grant representation, President's permission ceiling, time-bounded PLATFORM_ADMIN delegation, append-only event history, evaluator, exact-scope RLS, concurrency behavior, and realistic-role tests in separately authorized stages.
+- Determine a minimal derived consent-gate status suitable for PRO decision access without exposing consent evidence; approval must fail closed for missing/invalid consent.
+- Confirm actual Supabase account ownership and managed-role/RLS behavior with authorized technical evidence; no dashboard or hosted operation occurred in Stage 3.4A.
+
+Stage 3.4A has no authority to begin Stage 3.4 implementation. Stage 3.4 remains a separate stage and requires explicit Project Owner approval after this design review.
+
+**Follow-up policy closure:** The Project Owner confirmed that sacramental/sensitive application fields remain excluded for PRO under S3D-03. The new review/detail/decision authority does not override this restriction. The Stage 3.4A design records the confirmation and retains a minimum nonsensitive PRO projection; no routing or override path is inferred.
+
+## Stage 3.4B prerequisite verification (25 November 2026)
+
+**VERIFIED LOCALLY WITH LIMITATIONS:** the identity schema structurally links `auth.users` to `public.user_accounts.auth_user_id` (unique FK), then to `public.members`. No TD-specific executive assignment/grant table or TD bootstrap exists in the inspected migrations. The actual Project Owner Auth identity and account linkage remain **NOT VERIFIED**. No hosted access or provisioning occurred. The historical first-identity function has a production-reference guard but is replaced by the next development-only migration with an always-rejecting stub; the effective local function is disabled, provisions no identity, and is not a TD bootstrap. Hosted migration state remains unverified.
+
+**UNRESOLVED — PARISH UUID:** migration seed verifies the intended Ijegun Parish name and `parish` type, but uses the generated `org_units.id`; no literal UUID exists. Local Docker database was unavailable, so no persisted local identifier could be queried. Obtain the UUID from the authorized target database before implementation; do not infer it.
+
+**DESIGN DEFINED / IMPLEMENTATION BLOCKER — PRO CONSENT GATE:** propose a status-only `clear | blocked` projection. `clear` means not applicable or validly verified; `blocked` means required consent is missing, invalid, or unverified. The projection discloses no age, cause, or evidence and never replaces the approval operation's independent fail-closed check. Current schema contains no consent evidence/status record and the submission path blocks ages 16–17, so no authoritative `clear` value can currently be computed. Consent capture/verifier and privacy-reviewed source remain prerequisites.
+
+The Stage 3.4C local implementation adds a private consent verification state/history foundation and approval guard, but no callable verification path because Secretary permission/scope cannot yet be enforced. Current submission remains fail-closed for ages 16–17. The exact consent source and method remain open. See `SPRINT_3_STAGE_3_4C_IMPLEMENTATION_REPORT.md`. Stage 3.4C does not authorize review queue implementation or operational activation.
+
+## Stage 3.5 — local decision and audit implementation status
+
+The Stage 3.4D detail page now includes Stage 3.5 human screening and approve/reject controls. Existing database decision operations persist append-only business history and successful security audit atomically. A forward migration checks current permission before idempotent replays, keeps internal IDs behind server-only resolution, and adds scoped audit metadata, a service-only failure recorder and a Technical Director/President-only metadata audit RPC. See `SPRINT_3_STAGE_3_5_IMPLEMENTATION_REPORT.md` for implementation and local verification evidence. This is local evidence only; no hosted migration or operation is claimed.
+
+**OPEN — IMPLEMENTATION / OPERATIONAL DEPENDENCY**
+
+- Hosted Supabase grants, RLS, Vault/KMS keys, project boundary and managed function behavior have not been verified or deployed. No hosted activity is authorized by Stage 3.5.
+- The separate failed-attempt recorder is invoked by the server HTTP workflow after a transaction fails. Its delivery is best-effort if the audit transport itself is unavailable. A caller invoking an exposed authenticated decision RPC directly can receive a database denial without a transaction-persistent failure event; database authorization still denies the operation. Review whether direct RPC denial telemetry needs a separately approved architecture before operational launch.
+- Human identity-match evidence sources, decision correction/reversal authority, reassignment of conflicted cases, and review-history read permissions beyond the existing protected detail policy remain governed by prior open decisions. No matching algorithm, correction path, or history UI was introduced.
+- Stage 3.6 staff-interface refinements are locally implemented; browser viewport/assistive-technology checks were not available in the repository's test tooling. Stage 3.7 broader security/concurrency testing and Stage 3.8 final acceptance remain not started. The Stage 3.5 direct-RPC denial telemetry limitation above remains open and was not addressed through UI logging.
+
+## Stage 3.7 — security, concurrency, and database verification (27 November 2026)
+
+**CONDITIONAL PASS — local synthetic verification only.** Targeted lifecycle, review access, executive authorization/consent, identity, route/presentation, and applicant submission regression selections passed. The full serial Vitest run encountered a PGlite `Array buffer allocation failed` and then a fatal Node/V8 OOM during architecture tests; the affected consent test passed alone. `npm run lint`, `npm run typecheck`, and `npm run arch:check` passed. The production build and both security scanner scripts could not spawn child processes (`spawn EPERM`) and are not verified.
+
+**OPEN — VERIFICATION LIMITATIONS**
+
+- True approval/rejection races across independent PostgreSQL sessions are not proven by single-connection PGlite; use an isolated local PostgreSQL integration service before claiming concurrency acceptance.
+- Managed Supabase grants/RLS/Vault/KMS and hosted RPC behavior remain unverified; no hosted operation occurred.
+- Browser viewport, keyboard/focus, dialog, screen reader and assistive-technology verification remains unavailable because no browser/DOM test harness is installed.
+- Direct authenticated raw-RPC denials still do not persist their own separate failure-audit event. The existing HTTP workflow recorder is separate and best-effort; no audit redesign was attempted.
+- Full suite, production build, bundle scan and secret scan need rerun in an environment where PGlite and esbuild child processes can complete.
+
+See `SPRINT_3_STAGE_3_7_IMPLEMENTATION_REPORT.md` for exact commands/results. At the time of the Stage 3.7 report, Stage 3.8 had not started; its later disposition is recorded below.
+
+### Stage 3.7A verification gap closure (28 November 2026)
+
+**CONDITIONAL PASS.** Build passed; bundle scan passed (46 client files); secret scan passed (239 files); the 48 non-database test files passed (333 tests); and `tests/database/safety.test.ts` passed 16/16. PGlite-backed suite reruns OOMed; the complete database-backed suite inventory is not verified.
+
+An installed local PostgreSQL service answered on loopback, but `psql` could not authenticate without a password and Docker was stopped. No database writes or saved-credential access occurred. **OPEN:** independent PostgreSQL session concurrency scenarios remain unverified. Browser/DOM tooling is absent; viewport, keyboard/focus, dialog, and assistive-technology checks remain open. The Stage 3.5 raw-RPC denial telemetry limitation remains open. At the time of this Stage 3.7A report, Stage 3.8 had not started; its later disposition is recorded below. See the Stage 3.7 report for the exact manual checklist and test outcomes.
+
+### Stage 3.8 final security disposition (28 November 2026)
+
+Stage 3.8 reviewed the raw-RPC denial telemetry limitation and did not change RPC behavior: denied direct calls remain denied, while a durable denial event is not guaranteed outside the HTTP route. This is **DEFERRED / MEDIUM** and must be resolved before operational activation. The independent PostgreSQL concurrency and complete database-backed test limitations remain **BLOCKERS for release verification**; local connection authentication was unavailable and repeated PGlite runs exhausted Node/V8 memory. Managed Supabase role/RLS/Vault/KMS verification remains a **deployment blocker**. Browser accessibility and fresh online dependency audit remain **DEFERRED**. Lint passes with 11 existing warnings. See `SPRINT_3_STAGE_3_8_IMPLEMENTATION_REPORT.md` and `SPRINT_3_CLOSURE_REPORT.md`; none of these limitations is treated as owner-accepted risk.
+
+## Stage 3.4C.2 non-member executive identity clarification
+
+The account-model prerequisite is resolved in local migration source: `public.user_accounts.account_type` distinguishes `member` from `non_member_executive`; a non-member executive account has no `member_id`, while a member account still requires one. The TD provisioning/activation RPCs and one-time bootstrap are implemented and covered by synthetic PGlite tests. This closes the repository architecture gap only; it does not assert hosted migration application or live account provisioning.
+
+**CLOSED — OWNER-CONFIRMED TARGET ATTRIBUTES; HOSTED VERIFICATION STILL REQUIRED:** the Project Owner explicitly reconfirmed the approved email `nwankwolinus9@gmail.com`, Auth UID `5cb21e18-b2db-4729-a981-d080b52f936c`, development project `crfcglxcsnmeovnipnko`, and parish scope `3f1937e0-5f82-44d9-b919-7189649763b2`. The later spelling `nwankwolin9@gmail.com` was erroneous and is not an accepted alias. The approved email matches the fixed target guard in `20261126110000_existing_auth_identity_linking_and_td_target_guard.sql`. This does not verify the live hosted Auth row or authorize provisioning, activation, appointment, grants, or bootstrap.
+
+**OPEN — DEPLOYMENT RECONCILIATION:** the local CLI is linked to the owner-confirmed project reference, but hosted migration inspection could not authenticate; local Supabase is unavailable because Docker is not running. Do not infer the hosted migration history or managed schema from local files. Obtain read-only migration/schema/Auth verification before any deployment or activation. Applying migrations requires separate explicit authorization.
+
+**OPEN — TD ACTIVATION OPERATOR:** local SQL implements the service-role-only manifest-v2 bootstrap, but the repository has no TD-specific manifest signer/activation operator. Do not hand-assemble a signature or call the RPC manually. Before activation, a reviewed signing/execution procedure with synthetic test vectors must be approved and verified; it must keep the HMAC key out of SQL history, source, logs and client code.
+
+The former member-required TD linkage step is superseded for the Technical Director only: the new fixed-target non-member executive provisioning path requires no CYON member or membership application transition. Existing ordinary member-account linkage remains unchanged. This clarification does not authorize use of the Project Owner’s submitted application or creation of a member record.
+
+# Stage 3.4C.5 — external activation dependencies
+
+- Hosted project/Auth/account/migration/Vault state remains NOT VERIFIED because Supabase CLI authentication was unavailable. Run `docs/runbooks/TD_BOOTSTRAP_READ_ONLY_VERIFICATION.sql` in the independently verified development project and retain sanitized results.
+- Before any real TD bootstrap, approve and implement a server-side Vault-backed HMAC signer plus trusted hosted preflight and independent post-result verification. No environment-variable plaintext key fallback is permitted.
+- Separate approvals remain required for hosted migration application, Vault key setup, non-member account provisioning, account activation, and TD bootstrap. This stage performs none of them.
+
+### Stage 3.4C.6 disposition — owner-authenticated activation implementation
+
+The Stage 3.4C.5 operator-gap bullets above are historical and are superseded for the application workflow by `20261201100000_owner_authorized_td_activation.sql` and [ADR — Owner-authenticated Technical Director activation](../architecture/ADR-TECHNICAL-DIRECTOR-OWNER-ACTIVATION.md). A dedicated owner page/server route now verifies the authenticated fixed owner and exact development project, then invokes a service-role-only atomic orchestration path that reuses provisioning, activation, HMAC/Vault bootstrap, appointment and audit/history mechanisms. HMAC/Vault remains in force; the database signs internally. The CLI operator remains an independent fail-closed utility.
+
+**Still open before any hosted use:** this migration is local only. Hosted project branch/environment, exact owner Auth identity and status, migration history, Vault secret presence/format, RPC ACLs, RLS and post-deployment behavior have not been verified in the hosted project. The owner route also requires the server deployment to set `APP_ENV=development` explicitly and keep `SUPABASE_SERVICE_ROLE_KEY` server-only. No hosted migration or real activation was performed in this implementation stage.

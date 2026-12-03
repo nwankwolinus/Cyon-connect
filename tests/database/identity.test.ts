@@ -1,10 +1,14 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, type Db, freshDb, seed } from "../support/db";
 
 let db: Db;
 beforeAll(async () => {
   db = await freshDb();
 }, 60_000);
+
+afterAll(async () => {
+  if (db) await db.close();
+});
 
 const ids = (r: { rows: unknown[] }, col = "id") =>
   r.rows.map((x) => (x as Record<string, unknown>)[col]);
@@ -25,12 +29,47 @@ describe("schema inventory", () => {
     expect(r.rows).toEqual([]);
   });
 
-  it("exposes only the caller-scoped platform-admin boolean RPC to authenticated", async () => {
+  it("exposes only the explicitly granted authentication and CYON authorization RPCs to authenticated", async () => {
     const r = await db.query<{ routine_name: string; grantee: string }>(
       "select routine_name, grantee from information_schema.routine_privileges where routine_schema='public' and grantee in ('PUBLIC','anon','authenticated') order by 1,2",
     );
     expect(r.rows).toEqual([
+      { routine_name: "assign_cyon_executive_role", grantee: "authenticated" },
+      { routine_name: "can_read_membership_application_review_queue", grantee: "authenticated" },
       { routine_name: "current_user_is_platform_admin", grantee: "authenticated" },
+      { routine_name: "decide_membership_application", grantee: "authenticated" },
+      { routine_name: "get_application_guidance_consent_gate", grantee: "authenticated" },
+      {
+        routine_name: "get_current_technical_director_workspace_context",
+        grantee: "authenticated",
+      },
+      { routine_name: "get_membership_application_review_detail", grantee: "authenticated" },
+      { routine_name: "get_my_membership_application_overview", grantee: "authenticated" },
+      { routine_name: "grant_cyon_executive_permission", grantee: "authenticated" },
+      { routine_name: "list_membership_application_review_queue", grantee: "authenticated" },
+      { routine_name: "preflight_membership_application_approval", grantee: "authenticated" },
+      { routine_name: "read_application_guidance_consent_evidence", grantee: "authenticated" },
+      { routine_name: "read_membership_application_review_audit", grantee: "authenticated" },
+      { routine_name: "read_membership_authorization_audit", grantee: "authenticated" },
+      { routine_name: "record_membership_application_screening", grantee: "authenticated" },
+      { routine_name: "recuse_from_membership_application", grantee: "authenticated" },
+      { routine_name: "revoke_cyon_executive_permission", grantee: "authenticated" },
+      { routine_name: "revoke_cyon_executive_role", grantee: "authenticated" },
+      { routine_name: "transfer_technical_director", grantee: "authenticated" },
+      { routine_name: "verify_application_guidance_consent", grantee: "authenticated" },
+    ]);
+  });
+
+  it("keeps privileged review resolver and failure-audit RPCs server-only", async () => {
+    const result = await db.query<{ routine_name: string; grantee: string }>(
+      `select routine_name, grantee from information_schema.routine_privileges
+       where routine_schema='public' and routine_name in (
+         'resolve_membership_application_decision_target','record_membership_review_failure'
+       ) and grantee in ('PUBLIC','anon','authenticated','service_role') order by routine_name, grantee`,
+    );
+    expect(result.rows).toEqual([
+      { routine_name: "record_membership_review_failure", grantee: "service_role" },
+      { routine_name: "resolve_membership_application_decision_target", grantee: "service_role" },
     ]);
   });
 
@@ -143,6 +182,30 @@ describe("organisation hierarchy (Archdiocese -> Deanery -> Parish)", () => {
 });
 
 describe("members: stable identity without personal data", () => {
+  it("uses the database UUID primary key as a globally unique, immutable membership identifier", async () => {
+    const first = await seed.member(db);
+    const second = await seed.member(db);
+    expect(first).not.toBe(second);
+    await expect(
+      db.query("insert into public.members (id, org_unit_id) values ($1,$2)", [
+        first,
+        await seed.parishId(db),
+      ]),
+    ).rejects.toThrow(/duplicate key/i);
+    await expect(
+      db.query("insert into public.members (id, org_unit_id) values (null,$1)", [
+        await seed.parishId(db),
+      ]),
+    ).rejects.toThrow(/not-null/i);
+    await db.query("update public.members set membership_status='archived' where id=$1", [first]);
+    await expect(
+      db.query("update public.members set id=gen_random_uuid() where id=$1", [first]),
+    ).rejects.toThrow(/immutable/i);
+    await expect(db.query("delete from public.members where id=$1", [first])).rejects.toThrow(
+      /not permitted/i,
+    );
+  });
+
   it("defaults to pending and to the parish discriminator", async () => {
     const m = await seed.member(db);
     const r = await db.query<{ membership_status: string; org_unit_type: string }>(

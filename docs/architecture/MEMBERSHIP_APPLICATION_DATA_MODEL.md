@@ -55,7 +55,7 @@ Business review history records application-level decisions and material review 
 
 Because `members` intentionally contains no profile/PII fields, an application needs protected submission data. Prefer application-owned submitted data or a separate tightly protected application-data representation, rather than treating `members` as the application or silently reusing a mutable profile as a historical submission snapshot.
 
-**Open technical work:** persistence representation, field-level enforcement, masking, deletion, and resubmission snapshots. DOB must be separated from ordinary application/member records, envelope-encrypted with managed KMS protection, and decryptable only by the restricted eligibility service per S3D-04A/05C. Do not copy DOB, sacramental details, or unnecessary PII into audit events. Numeric retention periods require the approved schedule.
+**Stage 3.4C.5 implementation status:** new submissions keep DOB out of the ordinary payload and store it in a context-bound, versioned AES-256-GCM envelope in `membership_private.application_data`. Application code decrypts it only server-side through the configured provider; key absence fails closed. Local development/test key support exists, while managed production KMS provisioning, custody, rotation operations, hosted Vault configuration, and access verification remain operational prerequisites. Do not copy DOB, sacramental details, or unnecessary PII into audit events. Numeric retention periods require the approved schedule.
 
 ### 3.5 Member association — proposed, optional until established
 
@@ -183,6 +183,6 @@ No SQL, schema, migration, code, permissions, API, tests, matching algorithm, id
 
 ## 12. Stage 3 controlling owner decisions
 
-The Stage 3 owner-approved baseline at [STAGE_3_OWNER_APPROVED_REQUIREMENTS.md](../planning/STAGE_3_OWNER_APPROVED_REQUIREMENTS.md) controls application status, DOB eligibility/confidentiality, reviewer role boundaries, duplicate indicators/evidence/dispositions, retention principles, notification requirements, and transactional idempotency. The previous statement that application-state names remain undecided is superseded. S3D-05's 16–40 age eligibility rule supersedes MLD-16's earlier absence of an age limit.
+The Stage 3 requirements at [STAGE_3_OWNER_APPROVED_REQUIREMENTS.md](../planning/STAGE_3_OWNER_APPROVED_REQUIREMENTS.md), including its Stage 3.1A amendment, control application status, DOB eligibility/confidentiality, reviewer role boundaries, duplicate indicators/evidence/dispositions, retention principles, notification requirements, and transactional idempotency. The previous statement that application-state names remain undecided is superseded. The current age rule is minimum 16 with no maximum; ages 16–17 require application-linked, reviewable guidance consent. Stage 3.4C.5 adds a shared exact-birthday age function and approval-time assertion/consent checks; hosted KMS/Vault activation and hosted verification remain outstanding.
 
 Owner approval is not implementation evidence. The professional assessment, approved numeric retention schedule, KMS/security assessment, and technical schema/enforcement are not located or implemented in this repository. No physical schema is approved by this conceptual proposal.

@@ -10,14 +10,24 @@ export type Db = PGlite;
 /** A clean PostgreSQL with a stub of Supabase's auth schema/roles and ALL migrations applied in order. */
 export async function freshDb(): Promise<Db> {
   const db = new PGlite({ extensions: { pgcrypto } });
-  await db.exec(readFileSync(path.join(root, "tests/support/supabase-stub.sql"), "utf8"));
-  const dir = path.join(root, "supabase/migrations");
-  for (const f of readdirSync(dir)
-    .filter((x) => x.endsWith(".sql"))
-    .sort()) {
-    await db.exec(readFileSync(path.join(dir, f), "utf8"));
+  try {
+    await db.exec(readFileSync(path.join(root, "tests/support/supabase-stub.sql"), "utf8"));
+    const dir = path.join(root, "supabase/migrations");
+    for (const f of readdirSync(dir)
+      .filter((x) => x.endsWith(".sql"))
+      .sort()) {
+      await db.exec(readFileSync(path.join(dir, f), "utf8"));
+    }
+    return db;
+  } catch (error) {
+    // Preserve the initialization error even if PGlite also fails while closing.
+    try {
+      await db.close();
+    } catch {
+      // The original setup failure is the actionable test error.
+    }
+    throw error;
   }
-  return db;
 }
 
 /** Run `fn` as a database role, optionally with a JWT subject (auth.uid()). Always resets afterwards. */
@@ -27,15 +37,32 @@ export async function as<T>(
   sub: string | null,
   fn: () => Promise<T>,
 ) {
-  await db.exec(`set role ${role}`);
-  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [sub ?? ""]);
-  await db.query("select set_config('request.jwt.claim.role', $1, false)", [role]);
+  let operationFailed = false;
   try {
+    await db.exec(`set role ${role}`);
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [sub ?? ""]);
+    await db.query("select set_config('request.jwt.claim.role', $1, false)", [role]);
     return await fn();
+  } catch (error) {
+    operationFailed = true;
+    throw error;
   } finally {
-    await db.exec("reset role");
-    await db.query("select set_config('request.jwt.claim.sub', '', false)");
-    await db.query("select set_config('request.jwt.claim.role', '', false)");
+    const cleanupErrors: unknown[] = [];
+    for (const cleanup of [
+      () => db.exec("reset role"),
+      () => db.query("select set_config('request.jwt.claim.sub', '', false)"),
+      () => db.query("select set_config('request.jwt.claim.role', '', false)"),
+    ]) {
+      try {
+        await cleanup();
+      } catch (error) {
+        cleanupErrors.push(error);
+      }
+    }
+    if (!operationFailed && cleanupErrors.length === 1) throw cleanupErrors[0];
+    if (!operationFailed && cleanupErrors.length > 1) {
+      throw new AggregateError(cleanupErrors, "Failed to restore database role/JWT state");
+    }
   }
 }
 
@@ -76,6 +103,14 @@ export const seed = {
       await db.query<{ id: string }>(
         "insert into public.user_accounts (auth_user_id, member_id, account_status) values ($1,$2,coalesce($3,'pending_activation')) returning id",
         [authUserId, memberId, status ?? null],
+      )
+    ).rows[0]!.id;
+  },
+  async nonMemberExecutiveAccount(db: Db, authUserId: string, status = "active") {
+    return (
+      await db.query<{ id: string }>(
+        "insert into public.user_accounts (auth_user_id, account_type, member_id, account_status) values ($1,'non_member_executive',null,$2) returning id",
+        [authUserId, status],
       )
     ).rows[0]!.id;
   },

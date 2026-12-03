@@ -103,20 +103,35 @@ describe("membership application submission route", () => {
     expect(mocks.submitMembershipApplication).not.toHaveBeenCalled();
   });
 
-  it.each(["ineligible", "guardian_consent_required"] as const)(
-    "does not persist when eligibility is %s",
-    async (eligibility) => {
-      mocks.assessMembershipSubmissionEligibility.mockReturnValue(eligibility);
-      const response = await POST(
-        post({
-          draft: { dateOfBirth: "2008-01-01" },
-          passportPhotoId: "9c98d5f5-7e65-4cc3-a333-7bfbec7aa1c5",
-        }),
-      );
-      expect(response.status).toBe(422);
-      expect(mocks.submitMembershipApplication).not.toHaveBeenCalled();
-    },
-  );
+  it("does not persist when eligibility is ineligible", async () => {
+    mocks.assessMembershipSubmissionEligibility.mockReturnValue("ineligible");
+    const response = await POST(
+      post({
+        draft: { dateOfBirth: "2008-01-01" },
+        passportPhotoId: "9c98d5f5-7e65-4cc3-a333-7bfbec7aa1c5",
+      }),
+    );
+    expect(response.status).toBe(422);
+    expect(mocks.submitMembershipApplication).not.toHaveBeenCalled();
+  });
+
+  it("submits 16–17-year-old applicants with a server-derived consent gate", async () => {
+    mocks.assessMembershipSubmissionEligibility.mockReturnValue("guardian_consent_required");
+    const response = await POST(
+      post({
+        draft: { firstName: "Synthetic", dateOfBirth: "2010-01-01" },
+        passportPhotoId: "9c98d5f5-7e65-4cc3-a333-7bfbec7aa1c5",
+      }),
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      message:
+        "Your application was submitted and is pending parental or guardian consent verification.",
+    });
+    expect(mocks.submitMembershipApplication).toHaveBeenCalledWith(
+      expect.objectContaining({ guidanceConsentRequired: true }),
+    );
+  });
 
   it("derives owner/email from the verified session and returns only the committed reference", async () => {
     const response = await POST(
@@ -136,6 +151,7 @@ describe("membership application submission route", () => {
         verifiedEmail: "verified@example.test",
         idempotencyKey: "63d7d3b6-2d7a-42de-a0e4-8d099aa33c12",
         passportPhotoId: "9c98d5f5-7e65-4cc3-a333-7bfbec7aa1c5",
+        guidanceConsentRequired: false,
       }),
     );
   });
@@ -145,6 +161,7 @@ describe("membership application submission route", () => {
       post({
         draft: { dateOfBirth: "2000-01-01" },
         passportPhotoId: "9c98d5f5-7e65-4cc3-a333-7bfbec7aa1c5",
+        guidanceConsentRequired: false,
         applicantId: "forged",
         parishId: "forged",
       }),

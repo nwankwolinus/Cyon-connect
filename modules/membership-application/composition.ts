@@ -16,6 +16,19 @@ import { verifyApplicantPassportPhotoForSubmission } from "./composition-photo";
 import { z } from "zod";
 import { createConsoleLogger } from "@/infrastructure/logging/console-logger";
 import { describeError } from "@/shared/logging/logger";
+import { encryptDateOfBirth } from "./infrastructure/dob-envelope";
+import {
+  getDobKeyProvider,
+  getEligibilityAssertionHmacKey,
+} from "./infrastructure/dob-key-provider";
+import {
+  decideMembershipApplication as decideMembershipApplicationRepository,
+  type MembershipDecisionInput,
+} from "./infrastructure/supabase-membership-approval-repository";
+
+export async function decideMembershipApplication(input: MembershipDecisionInput) {
+  return decideMembershipApplicationRepository(input);
+}
 
 const applicantApplicationLogger = createConsoleLogger({ module: "applicant-application" });
 
@@ -93,6 +106,7 @@ export async function submitMembershipApplication(input: {
   readonly idempotencyKey: string;
   readonly draft: unknown;
   readonly passportPhotoId: string;
+  readonly guidanceConsentRequired: boolean;
 }): Promise<MembershipSubmissionOutcome> {
   if (!submissionConfigIsEnabled()) return { kind: "disabled" };
 
@@ -107,10 +121,23 @@ export async function submitMembershipApplication(input: {
       parishId: parish.id,
       photoId: input.passportPhotoId,
     });
+    const dob = await encryptDateOfBirth(parsed.data.dateOfBirth, getDobKeyProvider(), {
+      applicantAuthId: input.applicantAuthId,
+      parishId: parish.id,
+    });
     const payload = toPersistedApplicationPayload(parsed.data, input.verifiedEmail);
-    // DOB has an eligibility-only purpose in this increment: neither its value nor a
-    // DOB-derived digest is sent to or stored by PostgreSQL.
-    const requestDigest = canonicalize({ payload, passportPhotoId: input.passportPhotoId });
+    // A server-keyed commitment binds same-key retries to the original DOB without storing
+    // a reversible/plain DOB digest. The ciphertext is randomized but is persisted only once.
+    const dobCommitment = createHmac("sha256", getEligibilityAssertionHmacKey())
+      .update("cyon-dob-submission-commitment-v1:")
+      .update(parsed.data.dateOfBirth)
+      .digest("hex");
+    const requestDigest = canonicalize({
+      payload,
+      passportPhotoId: input.passportPhotoId,
+      guidanceConsentRequired: input.guidanceConsentRequired,
+      dobCommitment,
+    });
     const keyDigest = createHash("sha256")
       .update(`${input.applicantAuthId}:membership_application.submit:${input.idempotencyKey}`)
       .digest();
@@ -125,6 +152,9 @@ export async function submitMembershipApplication(input: {
       correlationId: randomUUID(),
       passportPhotoId: input.passportPhotoId,
       passportPhotoVerified,
+      guidanceConsentRequired: input.guidanceConsentRequired,
+      dobEnvelope: dob.envelope,
+      dobKeyVersion: dob.keyVersion,
     });
     return { kind: "submitted", result };
   } catch (error) {
@@ -191,10 +221,9 @@ export async function saveMembershipApplicationDraft(input: {
   }
 }
 
-export async function getMyMembershipApplicationOverview(applicantAuthId: string) {
+export async function getMyMembershipApplicationOverview() {
   const parish = await resolveOperationalParish();
   return createSupabaseApplicantApplicationRepository().getOverview({
-    applicantAuthId,
     parishId: parish.id,
     correlationId: randomUUID(),
   });

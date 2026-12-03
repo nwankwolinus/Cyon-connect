@@ -73,8 +73,8 @@ export function ApplicantRegistrationForm() {
           aria-describedby="registration-date-of-birth-note"
         />
         <p id="registration-date-of-birth-note" className="mt-2 text-xs leading-5 text-neutral-600">
-          Used by the server to check the approved registration age range (16–40 years). It is not
-          sent to Supabase Auth.
+          Used by the server to check the approved minimum registration age (16 years; no maximum).
+          It is not sent to Supabase Auth.
         </p>
       </div>
       <div className="min-h-11" aria-live="polite">
@@ -119,7 +119,7 @@ export function ApplicantSignInForm({ status }: FormProps) {
           "Unable to sign in. Check your details and confirmation status, then try again.",
         );
       } else {
-        router.replace("/applicant");
+        router.replace("/auth/continue");
         router.refresh();
       }
     } catch {

@@ -50,6 +50,7 @@ function activeRow() {
   return {
     id: accountId,
     auth_user_id: authUserId,
+    account_type: "member",
     member_id: memberId,
     account_status: "active",
     members: {
@@ -143,7 +144,7 @@ describe("Supabase identity context reader", () => {
     expect(from).toHaveBeenCalledWith("user_accounts");
     expect(select).toHaveBeenCalledOnce();
     expect(select).toHaveBeenCalledWith(
-      "id,auth_user_id,member_id,account_status,members:members!user_accounts_member_fk(id,membership_status,org_unit_id,org_unit_type,org_units:org_units!members_org_unit_fk(id,unit_type))",
+      "id,auth_user_id,account_type,member_id,account_status,members:members!user_accounts_member_fk(id,membership_status,org_unit_id,org_unit_type,org_units:org_units!members_org_unit_fk(id,unit_type))",
     );
     expect(eq).toHaveBeenCalledWith("auth_user_id", authUserId);
   });
@@ -165,6 +166,18 @@ describe("Supabase identity context reader", () => {
     const { getClient } = createClient({ row: { ...activeRow(), members: null } });
     const reader = createSupabaseIdentityContextReader(getClient);
     await expect(reader.findByAuthUserId(authUserId)).resolves.toEqual({ kind: "missing_member" });
+  });
+
+  it("does not treat an active non-member executive account as a member identity", async () => {
+    const row = {
+      ...activeRow(),
+      account_type: "non_member_executive",
+      member_id: null,
+      members: null,
+    };
+    const { getClient } = createClient({ row });
+    const reader = createSupabaseIdentityContextReader(getClient);
+    await expect(reader.findByAuthUserId(authUserId)).resolves.toEqual({ kind: "access_denied" });
   });
 
   it("fails closed when the member's organization relationship is missing", async () => {

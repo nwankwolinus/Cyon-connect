@@ -32,7 +32,7 @@ export default async function ApplicantApplicationFormPage() {
   let applicationDataUnavailable = !available;
   if (available) {
     try {
-      overview = await getMyMembershipApplicationOverview(applicant.id);
+      overview = await getMyMembershipApplicationOverview();
       if (!overview) applicationDataUnavailable = true;
       else savedDraft = await getMyMembershipApplicationDraft(applicant.id);
     } catch {

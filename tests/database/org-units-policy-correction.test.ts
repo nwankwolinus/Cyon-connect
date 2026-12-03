@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { as, type Db, freshDb, seed } from "../support/db";
 
-let db: Db;
+let db: Db = undefined!;
 
 beforeEach(async () => {
+  db = undefined!;
   db = await freshDb();
 });
 
-afterEach(async () => db.close());
+afterEach(async () => {
+  const completedDb = db;
+  db = undefined!;
+  if (completedDb) await completedDb.close();
+});
 
 describe("org_units_select_own_unit correction", () => {
   it("explicitly scopes parish visibility to the caller's active account/member relationship", async () => {
