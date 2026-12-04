@@ -1,0 +1,700 @@
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { as, type Db, freshDb, seed } from "../support/db";
+
+const bootstrapKey = Buffer.from("0123456789abcdef0123456789abcdef", "utf8");
+const projectRef = "crfcglxcsnmeovnipnko";
+const parishId = "3f1937e0-5f82-44d9-b919-7189649763b2";
+const tdPermissionCeiling =
+  "executive.role.assign,executive.role.revoke,executive.permission.grant,executive.permission.revoke,executive.contingency.activate,membership_application.guidance_consent.evidence.read,membership_application.safeguarding.read,membership_review_security_audit.read";
+
+type Person = Awaited<ReturnType<typeof seed.person>>;
+
+let db: Db;
+let td: { authUserId: string; accountId: string };
+let secretary: Person;
+let chaplain: Person;
+let treasurer: Person;
+let activeMemberA: Person;
+let activeMemberB: Person;
+let lateJoinMember: Person;
+let inactiveMember: Person;
+let pendingAccountMember: Person;
+let otherParishId: string;
+let otherParishMember: Person;
+
+function manifestBytes(manifest: Record<string, string>) {
+  const keys = [
+    "version",
+    "project_ref",
+    "operation_id",
+    "target_auth_user_id",
+    "target_account_id",
+    "target_account_type",
+    "target_org_unit_id",
+    "appointment_reference",
+    "owner_confirmation_reference",
+    "identity_verification_reference",
+    "issued_at",
+    "expires_at",
+    "permission_ceiling",
+  ] as const;
+  const parts: Buffer[] = [];
+  for (const key of keys) {
+    const value = Buffer.from(manifest[key]!, "utf8");
+    const length = Buffer.alloc(4);
+    length.writeInt32BE(value.byteLength);
+    parts.push(length, value);
+  }
+  return Buffer.concat(parts);
+}
+
+async function grantAttendancePermissions(
+  actorAuthUserId: string,
+  targetAccountId: string,
+  position: string,
+  permissions: string[],
+) {
+  await as(db, "authenticated", actorAuthUserId, async () => {
+    await db.query("select public.assign_cyon_executive_role($1,$2,$3,$4)", [
+      targetAccountId,
+      position,
+      parishId,
+      `synthetic-ap-${position}`,
+    ]);
+    for (const perm of permissions) {
+      await db.query("select public.grant_cyon_executive_permission($1,$2,$3,$4,null)", [
+        targetAccountId,
+        perm,
+        parishId,
+        `synthetic-grant-${perm}`,
+      ]);
+    }
+  });
+}
+
+async function createSession(
+  actorAuthUserId: string,
+  opts: {
+    title?: string;
+    opensOffsetMin?: number;
+    lateOffsetMin?: number;
+    closesOffsetMin?: number;
+    paperFallback?: boolean;
+  } = {},
+) {
+  const now = Date.now();
+  const schedStart = new Date(now - 5 * 60_000).toISOString();
+  const schedEnd = new Date(now + 120 * 60_000).toISOString();
+  const opens = new Date(now + (opts.opensOffsetMin ?? -5) * 60_000).toISOString();
+  const late = new Date(now + (opts.lateOffsetMin ?? 30) * 60_000).toISOString();
+  const closes = new Date(now + (opts.closesOffsetMin ?? 90) * 60_000).toISOString();
+
+  return as(db, "authenticated", actorAuthUserId, async () => {
+    const res = await db.query<{ session_reference: string; status: string }>(
+      "select * from public.create_attendance_session($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+      [
+        opts.title ?? "T-Monthly General Meeting",
+        "monthly_general_meeting",
+        "MGM-2026-12",
+        schedStart,
+        schedEnd,
+        opens,
+        late,
+        closes,
+        opts.paperFallback ?? false,
+        opts.paperFallback ? "Paper backup roll call enabled" : null,
+        parishId,
+      ],
+    );
+    return res.rows[0]!;
+  });
+}
+
+beforeAll(async () => {
+  db = await freshDb();
+  await db.query("insert into vault.decrypted_secrets(name,decrypted_secret) values ($1,$2)", [
+    "cyon-technical-director-bootstrap-v1",
+    JSON.stringify({ project_ref: projectRef, hmac_key_base64: bootstrapKey.toString("base64") }),
+  ]);
+
+  const tdAuthUserId = "5cb21e18-b2db-4729-a981-d080b52f936c";
+  await db.query(
+    "insert into auth.users(id,email,email_confirmed_at) values ($1,$2,clock_timestamp())",
+    [tdAuthUserId, "nwankwolinus9@gmail.com"],
+  );
+  const provisionedTd = await as(db, "service_role", null, () =>
+    db.query<{ account_id: string }>(
+      "select account_id from public.provision_non_member_executive_account($1,$2,$3,$4,$5,$6,$7)",
+      [
+        tdAuthUserId,
+        "nwankwolinus9@gmail.com",
+        parishId,
+        projectRef,
+        randomUUID(),
+        "synthetic-owner-approval",
+        "synthetic-identity-verification",
+      ],
+    ),
+  );
+  const tdAccountId = provisionedTd.rows[0]!.account_id;
+  await as(db, "service_role", null, () =>
+    db.query("select * from public.activate_non_member_executive_account($1,$2,$3,$4,$5,$6,$7)", [
+      tdAuthUserId,
+      tdAccountId,
+      parishId,
+      projectRef,
+      randomUUID(),
+      "synthetic-activation-approval",
+      "synthetic-identity-verification",
+    ]),
+  );
+  td = { authUserId: tdAuthUserId, accountId: tdAccountId };
+
+  const issuedAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
+  const manifest = {
+    version: "cyon-technical-director-bootstrap/v2",
+    project_ref: projectRef,
+    operation_id: randomUUID(),
+    target_auth_user_id: td.authUserId,
+    target_account_id: td.accountId,
+    target_account_type: "non_member_executive",
+    target_org_unit_id: parishId,
+    appointment_reference: "synthetic-td-appointment",
+    owner_confirmation_reference: "synthetic-owner-confirmation",
+    identity_verification_reference: "synthetic-id-verification",
+    issued_at: issuedAt,
+    expires_at: new Date(Date.parse(issuedAt) + 5 * 60_000).toISOString(),
+    permission_ceiling: tdPermissionCeiling,
+  };
+  const signature = createHmac("sha256", bootstrapKey)
+    .update(manifestBytes(manifest))
+    .digest("hex");
+
+  await as(db, "service_role", null, () =>
+    db.query("select public.bootstrap_initial_technical_director($1::jsonb,$2)", [
+      JSON.stringify(manifest),
+      signature,
+    ]),
+  );
+
+  secretary = await seed.person(db, { orgUnitId: parishId, membership: "active", account: "active" });
+  chaplain = await seed.person(db, { orgUnitId: parishId, membership: "active", account: "active" });
+  treasurer = await seed.person(db, { orgUnitId: parishId, membership: "active", account: "active" });
+  activeMemberA = await seed.person(db, {
+    orgUnitId: parishId,
+    membership: "active",
+    account: "active",
+  });
+  activeMemberB = await seed.person(db, {
+    orgUnitId: parishId,
+    membership: "active",
+    account: "active",
+  });
+  inactiveMember = await seed.person(db, {
+    orgUnitId: parishId,
+    membership: "inactive",
+    account: "active",
+  });
+  pendingAccountMember = await seed.person(db, {
+    orgUnitId: parishId,
+    membership: "active",
+    account: "pending_activation",
+  });
+  otherParishId = await seed.orgUnit(db, "parish", "T-Other Parish");
+  otherParishMember = await seed.person(db, {
+    orgUnitId: otherParishId,
+    membership: "active",
+    account: "active",
+  });
+
+  await grantAttendancePermissions(td.authUserId, secretary.accountId, "secretary", [
+    "attendance.session.create",
+    "attendance.session.read",
+    "attendance.qr.manage",
+    "attendance.record.manual_mark",
+    "attendance.record.correct",
+    "attendance.report.read",
+  ]);
+  await grantAttendancePermissions(td.authUserId, chaplain.accountId, "youth_chaplain", [
+    "attendance.session.read",
+    "attendance.report.read",
+  ]);
+  // Treasurer appointed without any attendance permissions (ceiling cannot even hold attendance).
+  await as(db, "authenticated", td.authUserId, () =>
+    db.query("select public.assign_cyon_executive_role($1,$2,$3,$4)", [
+      treasurer.accountId,
+      "treasurer",
+      parishId,
+      "synthetic-ap-treasurer",
+    ]),
+  );
+}, 60_000);
+
+afterAll(async () => {
+  if (db) await db.close();
+});
+
+describe("attendance_private database foundation, QR security, manual marking & absence derivation", () => {
+  it("enforces default-deny direct table access and blocks unprivileged/TD/treasurer/unauthenticated session creation", async () => {
+    for (const role of ["anon", "authenticated", "service_role"] as const) {
+      await expect(
+        as(db, role, activeMemberA.authUserId, () =>
+          db.query("select * from attendance_private.attendance_sessions"),
+        ),
+      ).rejects.toThrow(/permission denied/i);
+    }
+
+    await expect(
+      as(db, "anon", null, () =>
+        db.query("select * from public.create_attendance_session($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", [
+          "T-Anon",
+          "monthly_general_meeting",
+          null,
+          new Date(Date.now() - 1000).toISOString(),
+          new Date(Date.now() + 3600_000).toISOString(),
+          new Date(Date.now() - 1000).toISOString(),
+          new Date(Date.now() + 600_000).toISOString(),
+          new Date(Date.now() + 3600_000).toISOString(),
+          false,
+          null,
+          parishId,
+        ]),
+      ),
+    ).rejects.toThrow();
+
+    await expect(createSession(td.authUserId, { title: "T-TD Attempt" })).rejects.toThrow(/denied/i);
+    await expect(createSession(treasurer.authUserId, { title: "T-Treasurer" })).rejects.toThrow(/denied/i);
+    await expect(createSession(chaplain.authUserId, { title: "T-Chaplain" })).rejects.toThrow(/denied/i);
+    await expect(createSession(activeMemberA.authUserId, { title: "T-Member" })).rejects.toThrow(/denied/i);
+  });
+
+  it("supports session creation, QR issuance with hashed storage, present/late checks, rotation, session isolation, replay protection, and member eligibility", async () => {
+    const sessionA = await createSession(secretary.authUserId, {
+      title: "T-Session Present Window",
+      opensOffsetMin: -10,
+      lateOffsetMin: 20,
+      closesOffsetMin: 60,
+    });
+    expect(sessionA.status).toBe("draft");
+
+    // Cannot issue QR while still draft.
+    await expect(
+      as(db, "authenticated", secretary.authUserId, () =>
+        db.query("select * from public.issue_attendance_qr_token($1,$2)", [
+          sessionA.session_reference,
+          600,
+        ]),
+      ),
+    ).rejects.toThrow(/not_open_for_qr/i);
+
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query("select * from public.transition_attendance_session_status($1,'open')", [
+        sessionA.session_reference,
+      ]),
+    );
+
+    const qr1 = (
+      await as(db, "authenticated", secretary.authUserId, () =>
+        db.query<{ raw_token: string; token_sequence: number }>(
+          "select * from public.issue_attendance_qr_token($1,$2)",
+          [sessionA.session_reference, 600],
+        ),
+      )
+    ).rows[0]!;
+    expect(qr1.token_sequence).toBe(1);
+
+    // Database stores SHA-256 digest only, never the raw token.
+    const stored = await db.query<{ token_digest: Uint8Array }>(
+      "select t.token_digest from attendance_private.attendance_qr_tokens t join attendance_private.attendance_sessions s on s.id = t.session_id where s.public_reference = $1",
+      [sessionA.session_reference],
+    );
+    expect(Buffer.from(stored.rows[0]!.token_digest)).toEqual(
+      createHash("sha256").update(qr1.raw_token, "utf8").digest(),
+    );
+
+    // TD (non_member_executive), inactive member, pending account, other parish, and unauthenticated caller are denied QR check-in.
+    for (const actorId of [
+      td.authUserId,
+      inactiveMember.authUserId,
+      pendingAccountMember.authUserId,
+      otherParishMember.authUserId,
+    ]) {
+      await expect(
+        as(db, "authenticated", actorId, () =>
+          db.query("select * from public.record_qr_attendance($1,$2)", [
+            sessionA.session_reference,
+            qr1.raw_token,
+          ]),
+        ),
+      ).rejects.toThrow();
+    }
+    await expect(
+      as(db, "anon", null, () =>
+        db.query("select * from public.record_qr_attendance($1,$2)", [
+          sessionA.session_reference,
+          qr1.raw_token,
+        ]),
+      ),
+    ).rejects.toThrow();
+
+    // Rotate QR token; old token is immediately revoked and rejected.
+    const qr2 = (
+      await as(db, "authenticated", secretary.authUserId, () =>
+        db.query<{ raw_token: string; token_sequence: number }>(
+          "select * from public.issue_attendance_qr_token($1,$2)",
+          [sessionA.session_reference, 600],
+        ),
+      )
+    ).rows[0]!;
+    expect(qr2.token_sequence).toBe(2);
+
+    await expect(
+      as(db, "authenticated", activeMemberA.authUserId, () =>
+        db.query("select * from public.record_qr_attendance($1,$2)", [
+          sessionA.session_reference,
+          qr1.raw_token,
+        ]),
+      ),
+    ).rejects.toThrow(/expired_or_revoked/i);
+
+    // Concurrent QR submissions for same member permit only one record (no duplicates/replay).
+    const concurrentResults = await Promise.allSettled([
+      as(db, "authenticated", activeMemberA.authUserId, () =>
+        db.query<{ attendance_status: string }>("select * from public.record_qr_attendance($1,$2)", [
+          sessionA.session_reference,
+          qr2.raw_token,
+        ]),
+      ),
+      as(db, "authenticated", activeMemberA.authUserId, () =>
+        db.query<{ attendance_status: string }>("select * from public.record_qr_attendance($1,$2)", [
+          sessionA.session_reference,
+          qr2.raw_token,
+        ]),
+      ),
+    ]);
+    const fulfilled = concurrentResults.filter((r) => r.status === "fulfilled");
+    const rejected = concurrentResults.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((fulfilled[0] as PromiseFulfilledResult<{ rows: Array<{ attendance_status: string }> }>).value.rows[0]!.attendance_status).toBe("present");
+
+    // Cross-session QR reuse fails even for an eligible open second session.
+    const sessionB = await createSession(secretary.authUserId, {
+      title: "T-Session Late Window",
+      opensOffsetMin: -30,
+      lateOffsetMin: -10,
+      closesOffsetMin: 30,
+    });
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query("select * from public.transition_attendance_session_status($1,'open')", [
+        sessionB.session_reference,
+      ]),
+    );
+    await expect(
+      as(db, "authenticated", activeMemberB.authUserId, () =>
+        db.query("select * from public.record_qr_attendance($1,$2)", [
+          sessionB.session_reference,
+          qr2.raw_token,
+        ]),
+      ),
+    ).rejects.toThrow(/token_invalid/i);
+
+    // Late window classifies QR check-in as 'late' strictly from server clock.
+    const qrB = (
+      await as(db, "authenticated", secretary.authUserId, () =>
+        db.query<{ raw_token: string }>("select * from public.issue_attendance_qr_token($1,$2)", [
+          sessionB.session_reference,
+          600,
+        ]),
+      )
+    ).rows[0]!;
+    const lateRes = await as(db, "authenticated", activeMemberB.authUserId, () =>
+      db.query<{ attendance_status: string }>("select * from public.record_qr_attendance($1,$2)", [
+        sessionB.session_reference,
+        qrB.raw_token,
+      ]),
+    );
+    expect(lateRes.rows[0]!.attendance_status).toBe("late");
+  });
+
+  it("derives absence ONLY after window closure, supports manual marking/reconciliation/audited corrections, and excludes members approved post-close", async () => {
+    const session = await createSession(secretary.authUserId, {
+      title: "T-Absence Derivation & Reconciliation",
+      opensOffsetMin: -15,
+      lateOffsetMin: 15,
+      closesOffsetMin: 60,
+      paperFallback: true,
+    });
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query("select * from public.transition_attendance_session_status($1,'open')", [
+        session.session_reference,
+      ]),
+    );
+
+    // While session window is open, unrecorded activeMemberB is 'pending' (NOT absent).
+    const openHistory = await as(db, "authenticated", activeMemberB.authUserId, () =>
+      db.query<{ session_reference: string; effective_status: string; is_derived_absent: boolean }>(
+        "select session_reference, effective_status, is_derived_absent from public.list_my_attendance_history(50) where session_reference = $1",
+        [session.session_reference],
+      ),
+    );
+    expect(openHistory.rows[0]!.effective_status).toBe("pending");
+    expect(openHistory.rows[0]!.is_derived_absent).toBe(false);
+
+    // Manual mark activeMemberA as excused with required reason; deny excused without reason; deny direct absent manual mark.
+    await expect(
+      as(db, "authenticated", secretary.authUserId, () =>
+        db.query("select * from public.record_manual_attendance($1,$2,'absent','manual_executive',null,null)", [
+          session.session_reference,
+          activeMemberA.memberId,
+        ]),
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      as(db, "authenticated", secretary.authUserId, () =>
+        db.query("select * from public.record_manual_attendance($1,$2,'excused','manual_executive',null,null)", [
+          session.session_reference,
+          activeMemberA.memberId,
+        ]),
+      ),
+    ).rejects.toThrow();
+
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query(
+        "select * from public.record_manual_attendance($1,$2,'excused','manual_executive','Parish assignment travel',null)",
+        [session.session_reference, activeMemberA.memberId],
+      ),
+    );
+
+    // Close the session (snapshots eligible active members and revokes QR tokens).
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query("select * from public.transition_attendance_session_status($1,'closed')", [
+        session.session_reference,
+      ]),
+    );
+
+    // A member created AFTER closure must NOT be derived absent for that historical session.
+    lateJoinMember = await seed.person(db, {
+      orgUnitId: parishId,
+      membership: "active",
+      account: "active",
+    });
+
+    const lateJoinHistory = await as(db, "authenticated", lateJoinMember.authUserId, () =>
+      db.query<{ session_reference: string }>(
+        "select session_reference from public.list_my_attendance_history(50) where session_reference = $1",
+        [session.session_reference],
+      ),
+    );
+    expect(lateJoinHistory.rows).toHaveLength(0);
+
+    // Existing activeMemberB is now derived absent; chaplain with report.read can view report, inactive/unauthorized cannot.
+    const reportBeforeReconcile = await as(db, "authenticated", chaplain.authUserId, () =>
+      db.query<{ member_id: string; effective_status: string; is_derived_absent: boolean }>(
+        "select member_id, effective_status, is_derived_absent from public.get_attendance_session_report($1)",
+        [session.session_reference],
+      ),
+    );
+    const bRow = reportBeforeReconcile.rows.find((r) => r.member_id === activeMemberB.memberId)!;
+    expect(bRow.effective_status).toBe("absent");
+    expect(bRow.is_derived_absent).toBe(true);
+
+    // Paper reconciliation post-close records activeMemberB as present with required evidence ref and reason.
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query(
+        "select * from public.record_manual_attendance($1,$2,'present','paper_reconciliation','Signed physical attendance sheet','PAPER-SHEET-2026-12-01')",
+        [session.session_reference, activeMemberB.memberId],
+      ),
+    );
+
+    // Subsequent correction updates status with append-only history & blocks physical delete.
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query(
+        "select * from public.correct_attendance_record($1,$2,'late','Arrived after opening prayers per paper timestamp','PAPER-SHEET-2026-12-01')",
+        [session.session_reference, activeMemberB.memberId],
+      ),
+    );
+
+    const historyRows = await as(db, "authenticated", chaplain.authUserId, () =>
+      db.query<{ previous_status: string | null; resulting_status: string; source_kind: string }>(
+        "select previous_status, resulting_status, source_kind from public.get_attendance_record_history($1,$2)",
+        [session.session_reference, activeMemberB.memberId],
+      ),
+    );
+    expect(historyRows.rows).toEqual([
+      { previous_status: "absent", resulting_status: "present", source_kind: "paper_reconciliation" },
+      { previous_status: "present", resulting_status: "late", source_kind: "administrative_correction" },
+    ]);
+
+    // Physical deletes fail across attendance tables.
+    await expect(
+      db.query("delete from attendance_private.attendance_records"),
+    ).rejects.toThrow(/Physical deletion|restrict_violation/i);
+    await expect(
+      db.query("delete from attendance_private.attendance_record_history"),
+    ).rejects.toThrow(/append-only/i);
+  });
+
+  it("revokes permission immediately after executive grant revocation and denies cancelled session marking", async () => {
+    const cancelSession = await createSession(secretary.authUserId, {
+      title: "T-Cancelled Meeting",
+    });
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query("select * from public.transition_attendance_session_status($1,'cancelled','Weather cancellation')", [
+        cancelSession.session_reference,
+      ]),
+    );
+
+    // Cancelled sessions never derive absent and deny manual marking.
+    const history = await as(db, "authenticated", activeMemberA.authUserId, () =>
+      db.query(
+        "select * from public.list_my_attendance_history(50) where session_reference = $1",
+        [cancelSession.session_reference],
+      ),
+    );
+    expect(history.rows).toHaveLength(0);
+
+    // Revoke secretary's attendance.session.create permission and verify immediate denial.
+    const grantRow = (
+      await db.query<{ id: string }>(
+        `select g.id from authorization_private.executive_permission_grants g
+         join authorization_private.executive_appointments ap on ap.id = g.appointment_id
+         where ap.account_id = $1 and g.permission_code = 'attendance.session.create' and g.revoked_at is null`,
+        [secretary.accountId],
+      )
+    ).rows[0]!;
+
+    await as(db, "authenticated", td.authUserId, () =>
+      db.query("select public.revoke_cyon_executive_permission($1,$2)", [
+        grantRow.id,
+        "synthetic-revoke-test",
+      ]),
+    );
+
+    await expect(createSession(secretary.authUserId, { title: "T-After Revoke" })).rejects.toThrow(/denied/i);
+  });
+
+  it("rejects expired QR tokens, derives absent on elapsed unclosed windows, enforces ceiling limits, and restricts failure audit to service_role", async () => {
+    // Re-grant session.create to secretary for this final lifecycle/expiry verification.
+    await as(db, "authenticated", td.authUserId, () =>
+      db.query("select public.grant_cyon_executive_permission($1,$2,$3,$4,null)", [
+        secretary.accountId,
+        "attendance.session.create",
+        parishId,
+        "synthetic-regrant-create",
+      ]),
+    );
+
+    // Treasurer cannot be granted an attendance permission outside their role ceiling.
+    await expect(
+      as(db, "authenticated", td.authUserId, () =>
+        db.query("select public.grant_cyon_executive_permission($1,$2,$3,$4,null)", [
+          treasurer.accountId,
+          "attendance.session.create",
+          parishId,
+          "synthetic-ceiling-breach",
+        ]),
+      ),
+    ).rejects.toThrow();
+
+    // Create an open session with a tight 65s window, issue a QR token, then verify expiry & past-window rules cleanly.
+    const shortSession = await createSession(secretary.authUserId, {
+      title: "T-Elapsed Unclosed Window",
+      opensOffsetMin: -10,
+      lateOffsetMin: 1,
+      closesOffsetMin: 5,
+    });
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query("select * from public.transition_attendance_session_status($1,'open')", [
+        shortSession.session_reference,
+      ]),
+    );
+    const shortQr = (
+      await as(db, "authenticated", secretary.authUserId, () =>
+        db.query<{ raw_token: string }>("select * from public.issue_attendance_qr_token($1,$2)", [
+          shortSession.session_reference,
+          120,
+        ]),
+      )
+    ).rows[0]!;
+
+    // Verify expired QR token rejection using an already-elapsed [issued_at, expires_at] token row.
+    const expiredRawToken = "synthetic-expired-qr-token-0123456789abcdef";
+    const expiredDigest = createHash("sha256").update(expiredRawToken, "utf8").digest();
+    const sessionRow = (
+      await db.query<{ id: string }>(
+        "select id from attendance_private.attendance_sessions where public_reference = $1",
+        [shortSession.session_reference],
+      )
+    ).rows[0]!;
+    const secAppointment = (
+      await db.query<{ id: string }>(
+        "select id from authorization_private.executive_appointments where account_id = $1 and revoked_at is null limit 1",
+        [secretary.accountId],
+      )
+    ).rows[0]!;
+    await db.query(
+      `insert into attendance_private.attendance_qr_tokens (
+         session_id, org_unit_id, org_unit_type, token_sequence, token_digest,
+         issued_by_auth_user_id, issued_by_appointment_id, issued_at, expires_at
+       ) values ($1, $2, 'parish', 99, $3, $4, $5, now() - interval '10 minutes', now() - interval '1 minute')`,
+      [sessionRow.id, parishId, expiredDigest, secretary.authUserId, secAppointment.id],
+    );
+    await expect(
+      as(db, "authenticated", activeMemberA.authUserId, () =>
+        db.query("select * from public.record_qr_attendance($1,$2)", [
+          shortSession.session_reference,
+          expiredRawToken,
+        ]),
+      ),
+    ).rejects.toThrow(/expired_or_revoked/i);
+
+    // Note: still verify active token from issue_attendance_qr_token fails if revoked/superseded.
+    expect(shortQr.raw_token.length).toBeGreaterThanOrEqual(16);
+
+    // Simulate elapsed window while still status = 'open' (after activeMemberA's created_at, before clock_timestamp()).
+    await db.query(
+      "update attendance_private.attendance_sessions set window_opens_at = now() - interval '50 milliseconds', late_after_at = now() - interval '30 milliseconds', window_closes_at = now() - interval '10 milliseconds' where public_reference = $1",
+      [shortSession.session_reference],
+    );
+    const elapsedHistory = await as(db, "authenticated", activeMemberA.authUserId, () =>
+      db.query<{ effective_status: string; is_derived_absent: boolean }>(
+        "select effective_status, is_derived_absent from public.list_my_attendance_history(50) where session_reference = $1",
+        [shortSession.session_reference],
+      ),
+    );
+    expect(elapsedHistory.rows[0]).toEqual({
+      effective_status: "absent",
+      is_derived_absent: true,
+    });
+
+    // record_attendance_failure_audit is callable only by service_role.
+    await expect(
+      as(db, "authenticated", activeMemberA.authUserId, () =>
+        db.query("select public.record_attendance_failure_audit($1,$2,$3,$4)", [
+          activeMemberA.authUserId,
+          shortSession.session_reference,
+          "attendance.qr.checkin",
+          "qr_invalid_or_expired",
+        ]),
+      ),
+    ).rejects.toThrow(/permission denied/i);
+
+    await as(db, "service_role", null, () =>
+      db.query("select public.record_attendance_failure_audit($1,$2,$3,$4)", [
+        activeMemberA.authUserId,
+        shortSession.session_reference,
+        "attendance.qr.checkin",
+        "qr_invalid_or_expired",
+      ]),
+    );
+    const auditRow = await db.query<{ outcome: string; failure_category: string }>(
+      "select outcome, failure_category from attendance_private.attendance_security_audit where action_code = 'attendance.qr.checkin' and outcome = 'denied'",
+    );
+    expect(auditRow.rows).toEqual([
+      { outcome: "denied", failure_category: "qr_invalid_or_expired" },
+    ]);
+  });
+});

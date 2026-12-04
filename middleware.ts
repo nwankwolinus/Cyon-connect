@@ -34,5 +34,7 @@ export const config = {
     "/auth/:path*",
     "/api/applicant-auth/:path*",
     "/technical-director/:path*",
+    "/attendance/:path*",
+    "/api/attendance/:path*",
   ],
 };

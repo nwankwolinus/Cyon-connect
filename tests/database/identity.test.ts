@@ -36,26 +36,38 @@ describe("schema inventory", () => {
     expect(r.rows).toEqual([
       { routine_name: "assign_cyon_executive_role", grantee: "authenticated" },
       { routine_name: "can_read_membership_application_review_queue", grantee: "authenticated" },
+      { routine_name: "correct_attendance_record", grantee: "authenticated" },
+      { routine_name: "create_attendance_session", grantee: "authenticated" },
       { routine_name: "current_user_is_platform_admin", grantee: "authenticated" },
       { routine_name: "decide_membership_application", grantee: "authenticated" },
       { routine_name: "get_application_guidance_consent_gate", grantee: "authenticated" },
+      { routine_name: "get_attendance_record_history", grantee: "authenticated" },
+      { routine_name: "get_attendance_session_report", grantee: "authenticated" },
       {
         routine_name: "get_current_technical_director_workspace_context",
         grantee: "authenticated",
       },
       { routine_name: "get_membership_application_review_detail", grantee: "authenticated" },
+      { routine_name: "get_my_attendance_actor_capabilities", grantee: "authenticated" },
       { routine_name: "get_my_membership_application_overview", grantee: "authenticated" },
       { routine_name: "grant_cyon_executive_permission", grantee: "authenticated" },
+      { routine_name: "issue_attendance_qr_token", grantee: "authenticated" },
       { routine_name: "list_membership_application_review_queue", grantee: "authenticated" },
+      { routine_name: "list_my_attendance_history", grantee: "authenticated" },
+      { routine_name: "list_parish_attendance_sessions", grantee: "authenticated" },
       { routine_name: "preflight_membership_application_approval", grantee: "authenticated" },
       { routine_name: "read_application_guidance_consent_evidence", grantee: "authenticated" },
       { routine_name: "read_membership_application_review_audit", grantee: "authenticated" },
       { routine_name: "read_membership_authorization_audit", grantee: "authenticated" },
+      { routine_name: "record_manual_attendance", grantee: "authenticated" },
       { routine_name: "record_membership_application_screening", grantee: "authenticated" },
+      { routine_name: "record_qr_attendance", grantee: "authenticated" },
       { routine_name: "recuse_from_membership_application", grantee: "authenticated" },
+      { routine_name: "revoke_attendance_qr_tokens", grantee: "authenticated" },
       { routine_name: "revoke_cyon_executive_permission", grantee: "authenticated" },
       { routine_name: "revoke_cyon_executive_role", grantee: "authenticated" },
       { routine_name: "transfer_technical_director", grantee: "authenticated" },
+      { routine_name: "transition_attendance_session_status", grantee: "authenticated" },
       { routine_name: "verify_application_guidance_consent", grantee: "authenticated" },
     ]);
   });
@@ -64,10 +76,11 @@ describe("schema inventory", () => {
     const result = await db.query<{ routine_name: string; grantee: string }>(
       `select routine_name, grantee from information_schema.routine_privileges
        where routine_schema='public' and routine_name in (
-         'resolve_membership_application_decision_target','record_membership_review_failure'
+         'resolve_membership_application_decision_target','record_membership_review_failure','record_attendance_failure_audit'
        ) and grantee in ('PUBLIC','anon','authenticated','service_role') order by routine_name, grantee`,
     );
     expect(result.rows).toEqual([
+      { routine_name: "record_attendance_failure_audit", grantee: "service_role" },
       { routine_name: "record_membership_review_failure", grantee: "service_role" },
       { routine_name: "resolve_membership_application_decision_target", grantee: "service_role" },
     ]);
