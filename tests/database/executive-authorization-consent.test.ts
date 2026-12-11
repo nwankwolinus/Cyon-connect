@@ -443,6 +443,178 @@ describe("parish-scoped CYON executive authorization and consent access", () => 
     }
   });
 
+  it("executes TD governance projections and role/permission lifecycle through existing audited RPCs", async () => {
+    const target = await seed.person(db, { account: "active", membership: "active" });
+    const targets = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ account_id: string; email: string }>(
+        "select account_id, email from public.list_technical_director_governance_targets($1,null,50)",
+        [parishId],
+      ),
+    );
+    expect(targets.rows).toContainEqual(
+      expect.objectContaining({ account_id: target.accountId, email: expect.any(String) }),
+    );
+    await expect(
+      as(db, "authenticated", pro.authUserId, () =>
+        db.query("select * from public.list_technical_director_governance_targets($1,null,50)", [
+          parishId,
+        ]),
+      ),
+    ).rejects.toThrow(/denied/i);
+
+    const appointment = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ assign_cyon_executive_role: string }>(
+        "select public.assign_cyon_executive_role($1,'secretary',$2,'synthetic-governance-role') as assign_cyon_executive_role",
+        [target.accountId, parishId],
+      ),
+    );
+    const appointmentId = appointment.rows[0]!.assign_cyon_executive_role;
+    const grant = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ grant_cyon_executive_permission: string }>(
+        "select public.grant_cyon_executive_permission($1,'membership_application.guidance_consent.evidence.read',$2,'synthetic-governance-grant',null) as grant_cyon_executive_permission",
+        [target.accountId, parishId],
+      ),
+    );
+    const grantId = grant.rows[0]!.grant_cyon_executive_permission;
+
+    const liveTarget = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{
+        account_id: string;
+        position_code: string;
+        permission_grants: Array<{ permission_code: string }>;
+      }>(
+        "select account_id, position_code, permission_grants from public.list_technical_director_governance_targets($1,$2,50)",
+        [parishId, null],
+      ),
+    );
+    const live = liveTarget.rows.find((row) => row.account_id === target.accountId);
+    expect(live?.position_code).toBe("secretary");
+    expect(live?.permission_grants).toContainEqual(
+      expect.objectContaining({
+        permission_code: "membership_application.guidance_consent.evidence.read",
+      }),
+    );
+
+    await as(db, "authenticated", td.authUserId, () =>
+      db.query("select public.revoke_cyon_executive_permission($1,'synthetic-governance-revoke')", [
+        grantId,
+      ]),
+    );
+    await as(db, "authenticated", td.authUserId, () =>
+      db.query("select public.revoke_cyon_executive_role($1,'synthetic-governance-role-revoke')", [
+        appointmentId,
+      ]),
+    );
+    const revokedTarget = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ account_id: string; position_code: string | null; permission_grants: unknown[] }>(
+        "select account_id, position_code, permission_grants from public.list_technical_director_governance_targets($1,$2,50)",
+        [parishId, null],
+      ),
+    );
+    const revoked = revokedTarget.rows.find((row) => row.account_id === target.accountId);
+    expect(revoked).toBeDefined();
+    expect(revoked?.permission_grants).toEqual([]);
+  });
+
+  it("isolates protected safeguarding reads and paginates read-only authorization audit", async () => {
+    const applicant = await seed.authUser(db);
+    const application = await db.query<{ id: string }>(
+      `insert into membership_private.applications(applicant_auth_id,org_unit_id,status,submitted_at)
+       values ($1,$2,'submitted',now()) returning id`,
+      [applicant, parishId],
+    );
+    const applicationId = application.rows[0]!.id;
+    await db.query(
+      `insert into membership_private.safeguarding_records(
+         application_id, org_unit_id, category, summary, recorded_by_auth_user_id
+       ) values ($1,$2,'minor_protection','Synthetic purpose-limited safeguarding metadata',$3)`,
+      [applicationId, parishId, td.authUserId],
+    );
+
+    const safeguarding = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ category: string; summary: string }>(
+        "select category, summary from public.read_membership_application_safeguarding($1,50)",
+        [applicationId],
+      ),
+    );
+    expect(safeguarding.rows).toEqual([
+      {
+        category: "minor_protection",
+        summary: "Synthetic purpose-limited safeguarding metadata",
+      },
+    ]);
+    await expect(
+      as(db, "authenticated", secretary.authUserId, () =>
+        db.query("select * from public.read_membership_application_safeguarding($1,50)", [
+          applicationId,
+        ]),
+      ),
+    ).rejects.toThrow(/denied/i);
+
+    const audit = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ action_code: string }>(
+        "select action_code from public.read_membership_authorization_audit_page($1,null,null,10)",
+        [parishId],
+      ),
+    );
+    expect(audit.rows.length).toBeGreaterThan(0);
+    expect(
+      audit.rows.every((row) => row.action_code !== "membership_review_security_audit.read"),
+    ).toBe(true);
+    await expect(
+      as(db, "authenticated", secretary.authUserId, () =>
+        db.query("select * from public.read_membership_authorization_audit_page($1,null,null,10)", [
+          parishId,
+        ]),
+      ),
+    ).rejects.toThrow(/denied/i);
+  });
+
+  it("activates and revokes bounded platform contingency only for the TD", async () => {
+    const platformAdmin = await seed.person(db, { account: "active", membership: "active" });
+    await db.query(
+      `insert into authorization_private.platform_role_assignments(
+         account_id, role_code, scope_type, scope_id
+       ) values ($1,'PLATFORM_ADMIN','platform',null)`,
+      [platformAdmin.accountId],
+    );
+    const delegation = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ activate_platform_admin_contingency: string }>(
+        `select public.activate_platform_admin_contingency(
+           $1,$2,now(),now()+interval '1 hour',
+           array['executive.permission.grant','executive.permission.revoke']::text[],
+           array['membership_application.guidance_consent.evidence.read']::text[],
+           'synthetic-owner-authorization','synthetic-platform-identity-verification'
+         ) as activate_platform_admin_contingency`,
+        [platformAdmin.accountId, parishId],
+      ),
+    );
+    const delegationId = delegation.rows[0]!.activate_platform_admin_contingency;
+
+    await expect(
+      as(db, "authenticated", secretary.authUserId, () =>
+        db.query("select public.revoke_platform_admin_contingency($1,'unauthorized')", [
+          delegationId,
+        ]),
+      ),
+    ).rejects.toThrow(/denied/i);
+    await as(db, "authenticated", td.authUserId, () =>
+      db.query("select public.revoke_platform_admin_contingency($1,'synthetic-revocation')", [
+        delegationId,
+      ]),
+    );
+    const status = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ delegation_id: string; revoked_at: Date }>(
+        "select delegation_id, revoked_at from public.get_platform_admin_contingency_status($1)",
+        [parishId],
+      ),
+    );
+    expect(status.rows[0]).toMatchObject({
+      delegation_id: delegationId,
+    });
+    expect(status.rows[0]?.revoked_at).toBeInstanceOf(Date);
+  });
+
   it("transfers Technical Director authority only through predecessor-first atomic handover", async () => {
     const successor = await seed.person(db, { account: "active", membership: "active" });
     const transferred = await as(db, "authenticated", td.authUserId, () =>

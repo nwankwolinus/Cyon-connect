@@ -21,6 +21,7 @@
     "bootstrap:initial-admin": "node --conditions=react-server --import tsx scripts/security/bootstrap-initial-platform-admin.ts",
     "identity:provision": "node --conditions=react-server --import tsx scripts/security/provision-existing-auth-identity.ts",
     "prepare:initial-admin-manifest": "node --conditions=react-server --import tsx scripts/security/prepare-initial-platform-admin-manifest.ts",
+    "td:contingency": "node --conditions=react-server --import tsx scripts/security/manage-platform-admin-contingency.ts",
     "database:reset": "tsx scripts/database/run.ts reset",
     "database:seed": "tsx scripts/database/run.ts seed",
     "secrets:scan": "tsx scripts/security/scan-secrets.ts",

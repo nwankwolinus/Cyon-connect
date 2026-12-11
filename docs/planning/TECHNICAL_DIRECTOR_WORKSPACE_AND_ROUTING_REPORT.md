@@ -70,7 +70,7 @@ Codex had started implementing the Technical Director workspace and post-login r
 
 ## 6. Technical Director workspace implementation
 
-`/technical-director` renders `CYON CONNECT` / `Technical Director Workspace`, `Technical Director`, parish scope (`SS Joachim and Anne Catholic Church, Ijegun`), authenticated email, active non-member executive account status, appointment reference and assigned date, live capabilities mapped strictly from the granted subset of the eight-permission ceiling with honest `"Workflow pending"` indicators, and a dedicated link to `/applicant`.
+`/technical-director` renders `CYON CONNECT` / `Technical Director Workspace`, `Technical Director`, parish scope (`SS Joachim and Anne Catholic Church, Ijegun`), authenticated email, active non-member executive account status, appointment reference and assigned date, live capabilities mapped strictly from the granted subset of the eight-permission ceiling, explicit availability states, and a dedicated link to `/applicant`. The functional workflow interface is available at `/technical-director/governance`; contingency activation remains server-controlled by the approved architecture.
 
 ## 7. Applicant Portal preservation
 

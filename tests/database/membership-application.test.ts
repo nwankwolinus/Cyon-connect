@@ -424,6 +424,7 @@ describe("membership application foundation migration", () => {
       "application_screening_history",
       "applications",
       "photo_cleanup_request_replays",
+      "safeguarding_records",
       "security_audit_events",
       "submission_idempotency",
     ]);

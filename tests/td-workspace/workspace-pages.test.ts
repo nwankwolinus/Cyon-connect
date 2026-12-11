@@ -100,6 +100,8 @@ describe("Technical Director workspace routing and access", () => {
     expect(markup).toContain("Non-member executive account");
     expect(markup).toContain(context.appointmentReference);
     expect(markup).toContain("Active");
+    expect(markup).toContain("Available · Open");
+    expect(markup).not.toContain("Workflow pending");
     expect(markup).toContain('href="/applicant"');
     expect(markup).not.toContain('href="/membership-review"');
     expect(markup).not.toContain("2e34b5a5-2db4-4fe5-9c57-eafd4ef976a4");
@@ -125,6 +127,7 @@ describe("Technical Director workspace routing and access", () => {
     );
     expect(partialMarkup).toContain("executive.role.assign");
     expect(partialMarkup).toContain("membership_review_security_audit.read");
+    expect(partialMarkup).toContain('href="/technical-director/governance"');
     expect(partialMarkup).not.toContain("executive.contingency.activate");
     expect(partialMarkup).not.toContain('href="/membership-review"');
 

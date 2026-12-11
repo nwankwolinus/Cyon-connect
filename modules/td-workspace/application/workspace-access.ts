@@ -19,6 +19,7 @@ export type TechnicalDirectorCapability = {
   readonly label: string;
   readonly category: "Executive Governance" | "Safeguarding & Compliance" | "Security Audit";
   readonly description: string;
+  readonly availability: "Available" | "Server-controlled";
 };
 
 const PERMISSION_CATALOG: Record<
@@ -29,41 +30,49 @@ const PERMISSION_CATALOG: Record<
     label: "Assign executive roles",
     category: "Executive Governance",
     description: "Assign approved CYON parish executive appointments after verification.",
+    availability: "Available",
   },
   "executive.role.revoke": {
     label: "Revoke executive roles",
     category: "Executive Governance",
     description: "Revoke active CYON parish executive position assignments.",
+    availability: "Available",
   },
   "executive.permission.grant": {
     label: "Grant executive permissions",
     category: "Executive Governance",
     description: "Grant approved permissions within an executive role's ceiling.",
+    availability: "Available",
   },
   "executive.permission.revoke": {
     label: "Revoke executive permissions",
     category: "Executive Governance",
     description: "Revoke active executive permission grants.",
+    availability: "Available",
   },
   "executive.contingency.activate": {
     label: "Activate contingency authority",
     category: "Executive Governance",
     description: "Activate separately bounded platform contingency authority when authorized.",
+    availability: "Server-controlled",
   },
   "membership_application.guidance_consent.evidence.read": {
     label: "Inspect guidance consent evidence",
     category: "Safeguarding & Compliance",
     description: "Read protected minor guidance-consent evidence metadata.",
+    availability: "Available",
   },
   "membership_application.safeguarding.read": {
     label: "Read safeguarding information",
     category: "Safeguarding & Compliance",
     description: "Read purpose-limited parish safeguarding records.",
+    availability: "Available",
   },
   "membership_review_security_audit.read": {
     label: "Read membership review security audit",
     category: "Security Audit",
     description: "Inspect authorized parish-scoped membership review security audit events.",
+    availability: "Available",
   },
 };
 

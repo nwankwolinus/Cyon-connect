@@ -199,9 +199,18 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
                     <span className="text-xs font-bold uppercase tracking-wide text-emerald-900">
                       {capability.category}
                     </span>
-                    <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                      Workflow pending
-                    </span>
+                    {capability.availability === "Available" ? (
+                      <Link
+                        href="/technical-director/governance"
+                        className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900"
+                      >
+                        Available · Open
+                      </Link>
+                    ) : (
+                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                        Server-controlled
+                      </span>
+                    )}
                   </div>
                   <p className="mt-2 text-sm font-semibold text-slate-900">{capability.label}</p>
                   <p className="mt-1 text-xs leading-5 text-slate-600">{capability.description}</p>

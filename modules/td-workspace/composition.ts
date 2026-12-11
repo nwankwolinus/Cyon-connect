@@ -1,5 +1,7 @@
 import "server-only";
 import { getTechnicalDirectorWorkspaceAccess as getAccess } from "./infrastructure/supabase-technical-director-workspace";
+import { createTechnicalDirectorGovernanceServices } from "./application/governance-services";
+import { createSupabaseTechnicalDirectorGovernanceRepository } from "./infrastructure/supabase-td-governance-repository";
 
 export {
   postLoginDestination,
@@ -9,4 +11,10 @@ export {
 
 export function getTechnicalDirectorWorkspaceAccess() {
   return getAccess();
+}
+
+export function createTechnicalDirectorGovernanceServiceRoot() {
+  return createTechnicalDirectorGovernanceServices(
+    createSupabaseTechnicalDirectorGovernanceRepository(),
+  );
 }
