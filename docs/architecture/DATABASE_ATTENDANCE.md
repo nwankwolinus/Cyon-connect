@@ -1,7 +1,7 @@
 # Attendance Database Design
 
 **Schema:** `attendance_private` (default-deny; zero direct table access for `anon`, `authenticated`, or ordinary `service_role`)  
-**Migration:** `supabase/migrations/20261204090000_attendance_foundation.sql`  
+**Migrations:** `supabase/migrations/20261204090000_attendance_foundation.sql`, `supabase/migrations/20261211090000_attendance_integrity_remediation.sql`
 **ERD:** [ERD_ATTENDANCE.md](ERD_ATTENDANCE.md)
 
 ## 1. Core Architectural Principles
@@ -29,3 +29,7 @@
    - Physical `DELETE` is blocked by `public.prevent_delete()` triggers on all `attendance_private` tables.
    - `attendance_session_history`, `attendance_record_history`, and `attendance_security_audit` reject both `UPDATE` and `DELETE`.
    - `record_attendance_failure_audit` (`service_role` only) provides bounded best-effort denial telemetry when HTTP handlers catch rolled-back RPC exceptions.
+6. **Historical Correction Integrity (`FR-ATT-007`, `FR-ATT-010`, `FR-ATT-011`):**
+   - `correct_attendance_record` may fabricate a derived absent transition only for a closed-session roster snapshot or an active member created at or before the elapsed window close.
+   - `record_manual_attendance` records `'absent'` as previous state for elapsed unclosed sessions and permits closed-session paper reconciliation only for snapshotted members, even if membership status changed after closure.
+   - `get_attendance_session_header` returns exact session metadata for a configured parish, so zero-row reports do not fall back to a bounded session list.

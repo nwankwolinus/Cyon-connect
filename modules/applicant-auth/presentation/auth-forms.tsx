@@ -11,6 +11,7 @@ import {
 import { signInApplicant } from "../application/sign-in-applicant";
 
 type FormProps = { readonly status?: string };
+type SignInFormProps = FormProps & { readonly returnTo?: string };
 
 export function ApplicantRegistrationForm() {
   const [email, setEmail] = useState("");
@@ -94,7 +95,7 @@ export function ApplicantRegistrationForm() {
   );
 }
 
-export function ApplicantSignInForm({ status }: FormProps) {
+export function ApplicantSignInForm({ status, returnTo }: SignInFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -119,7 +120,7 @@ export function ApplicantSignInForm({ status }: FormProps) {
           "Unable to sign in. Check your details and confirmation status, then try again.",
         );
       } else {
-        router.replace("/auth/continue");
+        router.replace(returnTo ?? "/auth/continue");
         router.refresh();
       }
     } catch {

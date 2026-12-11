@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createSupabaseAttendanceFailureAuditLogger } from "@/modules/attendance/infrastructure/supabase-attendance-audit";
 import { as, type Db, freshDb, seed } from "../support/db";
 
 const bootstrapKey = Buffer.from("0123456789abcdef0123456789abcdef", "utf8");
@@ -178,9 +179,21 @@ beforeAll(async () => {
     ]),
   );
 
-  secretary = await seed.person(db, { orgUnitId: parishId, membership: "active", account: "active" });
-  chaplain = await seed.person(db, { orgUnitId: parishId, membership: "active", account: "active" });
-  treasurer = await seed.person(db, { orgUnitId: parishId, membership: "active", account: "active" });
+  secretary = await seed.person(db, {
+    orgUnitId: parishId,
+    membership: "active",
+    account: "active",
+  });
+  chaplain = await seed.person(db, {
+    orgUnitId: parishId,
+    membership: "active",
+    account: "active",
+  });
+  treasurer = await seed.person(db, {
+    orgUnitId: parishId,
+    membership: "active",
+    account: "active",
+  });
   activeMemberA = await seed.person(db, {
     orgUnitId: parishId,
     membership: "active",
@@ -247,26 +260,37 @@ describe("attendance_private database foundation, QR security, manual marking & 
 
     await expect(
       as(db, "anon", null, () =>
-        db.query("select * from public.create_attendance_session($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", [
-          "T-Anon",
-          "monthly_general_meeting",
-          null,
-          new Date(Date.now() - 1000).toISOString(),
-          new Date(Date.now() + 3600_000).toISOString(),
-          new Date(Date.now() - 1000).toISOString(),
-          new Date(Date.now() + 600_000).toISOString(),
-          new Date(Date.now() + 3600_000).toISOString(),
-          false,
-          null,
-          parishId,
-        ]),
+        db.query(
+          "select * from public.create_attendance_session($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+          [
+            "T-Anon",
+            "monthly_general_meeting",
+            null,
+            new Date(Date.now() - 1000).toISOString(),
+            new Date(Date.now() + 3600_000).toISOString(),
+            new Date(Date.now() - 1000).toISOString(),
+            new Date(Date.now() + 600_000).toISOString(),
+            new Date(Date.now() + 3600_000).toISOString(),
+            false,
+            null,
+            parishId,
+          ],
+        ),
       ),
     ).rejects.toThrow();
 
-    await expect(createSession(td.authUserId, { title: "T-TD Attempt" })).rejects.toThrow(/denied/i);
-    await expect(createSession(treasurer.authUserId, { title: "T-Treasurer" })).rejects.toThrow(/denied/i);
-    await expect(createSession(chaplain.authUserId, { title: "T-Chaplain" })).rejects.toThrow(/denied/i);
-    await expect(createSession(activeMemberA.authUserId, { title: "T-Member" })).rejects.toThrow(/denied/i);
+    await expect(createSession(td.authUserId, { title: "T-TD Attempt" })).rejects.toThrow(
+      /denied/i,
+    );
+    await expect(createSession(treasurer.authUserId, { title: "T-Treasurer" })).rejects.toThrow(
+      /denied/i,
+    );
+    await expect(createSession(chaplain.authUserId, { title: "T-Chaplain" })).rejects.toThrow(
+      /denied/i,
+    );
+    await expect(createSession(activeMemberA.authUserId, { title: "T-Member" })).rejects.toThrow(
+      /denied/i,
+    );
   });
 
   it("supports session creation, QR issuance with hashed storage, present/late checks, rotation, session isolation, replay protection, and member eligibility", async () => {
@@ -361,23 +385,26 @@ describe("attendance_private database foundation, QR security, manual marking & 
     // Concurrent QR submissions for same member permit only one record (no duplicates/replay).
     const concurrentResults = await Promise.allSettled([
       as(db, "authenticated", activeMemberA.authUserId, () =>
-        db.query<{ attendance_status: string }>("select * from public.record_qr_attendance($1,$2)", [
-          sessionA.session_reference,
-          qr2.raw_token,
-        ]),
+        db.query<{ attendance_status: string }>(
+          "select * from public.record_qr_attendance($1,$2)",
+          [sessionA.session_reference, qr2.raw_token],
+        ),
       ),
       as(db, "authenticated", activeMemberA.authUserId, () =>
-        db.query<{ attendance_status: string }>("select * from public.record_qr_attendance($1,$2)", [
-          sessionA.session_reference,
-          qr2.raw_token,
-        ]),
+        db.query<{ attendance_status: string }>(
+          "select * from public.record_qr_attendance($1,$2)",
+          [sessionA.session_reference, qr2.raw_token],
+        ),
       ),
     ]);
     const fulfilled = concurrentResults.filter((r) => r.status === "fulfilled");
     const rejected = concurrentResults.filter((r) => r.status === "rejected");
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
-    expect((fulfilled[0] as PromiseFulfilledResult<{ rows: Array<{ attendance_status: string }> }>).value.rows[0]!.attendance_status).toBe("present");
+    expect(
+      (fulfilled[0] as PromiseFulfilledResult<{ rows: Array<{ attendance_status: string }> }>).value
+        .rows[0]!.attendance_status,
+    ).toBe("present");
 
     // Cross-session QR reuse fails even for an eligible open second session.
     const sessionB = await createSession(secretary.authUserId, {
@@ -416,6 +443,37 @@ describe("attendance_private database foundation, QR security, manual marking & 
       ]),
     );
     expect(lateRes.rows[0]!.attendance_status).toBe("late");
+
+    const capabilities = await as(db, "authenticated", secretary.authUserId, () =>
+      db.query<{
+        can_create_session: boolean;
+        can_manage_qr: boolean;
+        can_read_report: boolean;
+      }>("select * from public.get_my_attendance_actor_capabilities($1)", [parishId]),
+    );
+    expect(capabilities.rows[0]).toMatchObject({
+      can_create_session: true,
+      can_manage_qr: true,
+      can_read_report: true,
+    });
+
+    const listedSessions = await as(db, "authenticated", secretary.authUserId, () =>
+      db.query<{ session_reference: string }>(
+        "select session_reference from public.list_parish_attendance_sessions(null,50,$1)",
+        [parishId],
+      ),
+    );
+    expect(
+      listedSessions.rows.some((row) => row.session_reference === sessionA.session_reference),
+    ).toBe(true);
+
+    const revoked = await as(db, "authenticated", secretary.authUserId, () =>
+      db.query<{ revoke_attendance_qr_tokens: number }>(
+        "select public.revoke_attendance_qr_tokens($1,'test_rotation_cleanup')",
+        [sessionA.session_reference],
+      ),
+    );
+    expect(revoked.rows[0]!.revoke_attendance_qr_tokens).toBeGreaterThanOrEqual(1);
   });
 
   it("derives absence ONLY after window closure, supports manual marking/reconciliation/audited corrections, and excludes members approved post-close", async () => {
@@ -445,19 +503,19 @@ describe("attendance_private database foundation, QR security, manual marking & 
     // Manual mark activeMemberA as excused with required reason; deny excused without reason; deny direct absent manual mark.
     await expect(
       as(db, "authenticated", secretary.authUserId, () =>
-        db.query("select * from public.record_manual_attendance($1,$2,'absent','manual_executive',null,null)", [
-          session.session_reference,
-          activeMemberA.memberId,
-        ]),
+        db.query(
+          "select * from public.record_manual_attendance($1,$2,'absent','manual_executive',null,null)",
+          [session.session_reference, activeMemberA.memberId],
+        ),
       ),
     ).rejects.toThrow();
 
     await expect(
       as(db, "authenticated", secretary.authUserId, () =>
-        db.query("select * from public.record_manual_attendance($1,$2,'excused','manual_executive',null,null)", [
-          session.session_reference,
-          activeMemberA.memberId,
-        ]),
+        db.query(
+          "select * from public.record_manual_attendance($1,$2,'excused','manual_executive',null,null)",
+          [session.session_reference, activeMemberA.memberId],
+        ),
       ),
     ).rejects.toThrow();
 
@@ -490,6 +548,15 @@ describe("attendance_private database foundation, QR security, manual marking & 
     );
     expect(lateJoinHistory.rows).toHaveLength(0);
 
+    await expect(
+      as(db, "authenticated", secretary.authUserId, () =>
+        db.query(
+          "select * from public.correct_attendance_record($1,$2,'present','Late joiner correction attempt',null)",
+          [session.session_reference, lateJoinMember.memberId],
+        ),
+      ),
+    ).rejects.toThrow(/attendance_target_member_ineligible/i);
+
     // Existing activeMemberB is now derived absent; chaplain with report.read can view report, inactive/unauthorized cannot.
     const reportBeforeReconcile = await as(db, "authenticated", chaplain.authUserId, () =>
       db.query<{ member_id: string; effective_status: string; is_derived_absent: boolean }>(
@@ -501,7 +568,13 @@ describe("attendance_private database foundation, QR security, manual marking & 
     expect(bRow.effective_status).toBe("absent");
     expect(bRow.is_derived_absent).toBe(true);
 
-    // Paper reconciliation post-close records activeMemberB as present with required evidence ref and reason.
+    // The member became inactive after close, but a snapshotted closed-session
+    // paper reconciliation remains valid for historical attendance.
+    await db.query("update public.members set membership_status='inactive' where id=$1", [
+      activeMemberB.memberId,
+    ]);
+
+    // Paper reconciliation post-close records snapshotted activeMemberB as present.
     await as(db, "authenticated", secretary.authUserId, () =>
       db.query(
         "select * from public.record_manual_attendance($1,$2,'present','paper_reconciliation','Signed physical attendance sheet','PAPER-SHEET-2026-12-01')",
@@ -524,17 +597,56 @@ describe("attendance_private database foundation, QR security, manual marking & 
       ),
     );
     expect(historyRows.rows).toEqual([
-      { previous_status: "absent", resulting_status: "present", source_kind: "paper_reconciliation" },
-      { previous_status: "present", resulting_status: "late", source_kind: "administrative_correction" },
+      {
+        previous_status: "absent",
+        resulting_status: "present",
+        source_kind: "paper_reconciliation",
+      },
+      {
+        previous_status: "present",
+        resulting_status: "late",
+        source_kind: "administrative_correction",
+      },
     ]);
 
     // Physical deletes fail across attendance tables.
-    await expect(
-      db.query("delete from attendance_private.attendance_records"),
-    ).rejects.toThrow(/Physical deletion|restrict_violation/i);
+    await expect(db.query("delete from attendance_private.attendance_records")).rejects.toThrow(
+      /Physical deletion|restrict_violation/i,
+    );
     await expect(
       db.query("delete from attendance_private.attendance_record_history"),
     ).rejects.toThrow(/append-only/i);
+  });
+
+  it("records elapsed unclosed paper reconciliation with absent history continuity", async () => {
+    const session = await createSession(secretary.authUserId, {
+      title: "T-Elapsed Open Paper Reconciliation",
+      paperFallback: true,
+    });
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query("select * from public.transition_attendance_session_status($1,'open')", [
+        session.session_reference,
+      ]),
+    );
+    await db.query(
+      "update attendance_private.attendance_sessions set window_opens_at = now() - interval '50 milliseconds', late_after_at = now() - interval '30 milliseconds', window_closes_at = now() - interval '10 milliseconds' where public_reference = $1",
+      [session.session_reference],
+    );
+
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query(
+        "select * from public.record_manual_attendance($1,$2,'present','paper_reconciliation','Signed physical attendance sheet','PAPER-SHEET-ELAPSED')",
+        [session.session_reference, activeMemberA.memberId],
+      ),
+    );
+
+    const historyRows = await as(db, "authenticated", chaplain.authUserId, () =>
+      db.query<{ previous_status: string | null; resulting_status: string }>(
+        "select previous_status, resulting_status from public.get_attendance_record_history($1,$2)",
+        [session.session_reference, activeMemberA.memberId],
+      ),
+    );
+    expect(historyRows.rows).toEqual([{ previous_status: "absent", resulting_status: "present" }]);
   });
 
   it("revokes permission immediately after executive grant revocation and denies cancelled session marking", async () => {
@@ -542,17 +654,17 @@ describe("attendance_private database foundation, QR security, manual marking & 
       title: "T-Cancelled Meeting",
     });
     await as(db, "authenticated", secretary.authUserId, () =>
-      db.query("select * from public.transition_attendance_session_status($1,'cancelled','Weather cancellation')", [
-        cancelSession.session_reference,
-      ]),
+      db.query(
+        "select * from public.transition_attendance_session_status($1,'cancelled','Weather cancellation')",
+        [cancelSession.session_reference],
+      ),
     );
 
     // Cancelled sessions never derive absent and deny manual marking.
     const history = await as(db, "authenticated", activeMemberA.authUserId, () =>
-      db.query(
-        "select * from public.list_my_attendance_history(50) where session_reference = $1",
-        [cancelSession.session_reference],
-      ),
+      db.query("select * from public.list_my_attendance_history(50) where session_reference = $1", [
+        cancelSession.session_reference,
+      ]),
     );
     expect(history.rows).toHaveLength(0);
 
@@ -573,7 +685,9 @@ describe("attendance_private database foundation, QR security, manual marking & 
       ]),
     );
 
-    await expect(createSession(secretary.authUserId, { title: "T-After Revoke" })).rejects.toThrow(/denied/i);
+    await expect(createSession(secretary.authUserId, { title: "T-After Revoke" })).rejects.toThrow(
+      /denied/i,
+    );
   });
 
   it("rejects expired QR tokens, derives absent on elapsed unclosed windows, enforces ceiling limits, and restricts failure audit to service_role", async () => {
@@ -690,11 +804,35 @@ describe("attendance_private database foundation, QR security, manual marking & 
         "qr_invalid_or_expired",
       ]),
     );
+    const failureAuditLogger = createSupabaseAttendanceFailureAuditLogger(
+      () =>
+        ({
+          rpc: async (fn: string, args: Record<string, unknown>) => {
+            await as(db, "service_role", null, () =>
+              db.query(`select public.${fn}($1,$2,$3,$4)`, [
+                args.p_actor_auth_user_id,
+                args.p_session_reference,
+                args.p_action_code,
+                args.p_failure_category,
+              ]),
+            );
+            return { data: null, error: null };
+          },
+        }) as never,
+    );
+    await failureAuditLogger.recordFailure({
+      actorAuthUserId: activeMemberA.authUserId,
+      sessionReference: shortSession.session_reference,
+      actionCode: "attendance.qr.checkin",
+      failureCategory: "qr_invalid_or_expired",
+    });
     const auditRow = await db.query<{ outcome: string; failure_category: string }>(
       "select outcome, failure_category from attendance_private.attendance_security_audit where action_code = 'attendance.qr.checkin' and outcome = 'denied'",
     );
-    expect(auditRow.rows).toEqual([
-      { outcome: "denied", failure_category: "qr_invalid_or_expired" },
-    ]);
+    expect(auditRow.rows).toHaveLength(2);
+    expect(auditRow.rows.every((row) => row.outcome === "denied")).toBe(true);
+    expect(auditRow.rows.every((row) => row.failure_category === "qr_invalid_or_expired")).toBe(
+      true,
+    );
   });
 });

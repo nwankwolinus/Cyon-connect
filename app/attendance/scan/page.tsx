@@ -1,22 +1,22 @@
 import React from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
 import { createAttendanceServiceRoot } from "@/modules/attendance/composition";
-import { MemberAttendancePortal } from "@/modules/attendance/presentation/member-attendance-portal";
+import { AttendanceScanClient } from "@/modules/attendance/presentation/attendance-scan-client";
 
 export const dynamic = "force-dynamic";
 
-export default async function AttendanceScanPage({
-  searchParams,
-}: {
-  readonly searchParams: Promise<{ readonly session?: string; readonly token?: string }>;
-}) {
-  const params = await searchParams;
+export default async function AttendanceScanPage() {
   const services = createAttendanceServiceRoot();
   const capRes = await services.getMyCapabilities();
   if (capRes.kind === "unauthenticated") {
-    return redirect("/applicant/sign-in");
+    return (
+      <main className="min-h-screen bg-[#f7f8f4] px-4 py-8 sm:px-8">
+        <div className="mx-auto max-w-5xl">
+          <AttendanceScanClient authenticated={false} capabilities={null} initialHistory={[]} />
+        </div>
+      </main>
+    );
   }
   if (capRes.kind !== "permitted") {
     return (
@@ -48,11 +48,10 @@ export default async function AttendanceScanPage({
         </Link>
       </header>
       <div className="mx-auto max-w-5xl">
-        <MemberAttendancePortal
+        <AttendanceScanClient
+          authenticated
           capabilities={capRes.value}
           initialHistory={historyRes && historyRes.kind === "permitted" ? historyRes.value : []}
-          initialSessionRef={params.session ?? ""}
-          initialToken={params.token ?? ""}
         />
       </div>
     </main>

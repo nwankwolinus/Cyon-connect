@@ -4,7 +4,7 @@
 **Project:** CYON Connect  
 **Sprint:** 4  
 **Branch:** `development`  
-**Status:** AUTHORISED TO COMMENCE  
+**Status:** LOCAL REMEDIATION COMPLETE — HOSTED/STAGING VERIFICATION BLOCKED
 **Requirements Baseline:** CYON-FRS-001 v1.0 (`docs/planning/REQUIREMENTS_TRACEABILITY.md`)
 
 ---
@@ -77,3 +77,8 @@ Out of scope (explicitly excluded per BR-CC-017): monthly dues/financial allocat
   - Presentation/component tests under `tests/attendance/presentation/`
 - **Stage 4.5 — KILL-CRITIC Review, Full Verification Gates & Closure:**
   - Execute full lint, typecheck, `arch:check`, non-DB Vitest suite, all DB regression tests (isolated per-file runs), production `build`, `security:bundle-scan`, `secrets:scan`, and update traceability/roadmap/API docs/`SPRINT_4_COMPLETION_REPORT.md`.
+- **Stage 4.6 — Local KILL-CRITIC Remediation:**
+  - Forward migration `20261211090000_attendance_integrity_remediation.sql` fixes post-close joiner correction and elapsed-window history continuity.
+  - Exact session metadata RPC removes the 0-row report-list fallback and resolves `CYON_ACTIVE_PARISH_ID` explicitly.
+  - In-process fixed-window throttling protects QR check-in and issuance routes; QR payloads move to URL fragments with sessionStorage handoff across sign-in.
+  - Hosted concurrency, distributed rate limiting, live Supabase deployment, and browser camera scanning remain explicitly unverified.

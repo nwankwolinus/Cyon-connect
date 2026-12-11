@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { QRCodeSVG } from "qrcode.react";
 import type {
   AttendanceActorCapabilities,
   AttendanceSessionSummary,
@@ -28,6 +29,9 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
   const [lateAfterAt, setLateAfterAt] = useState("");
   const [windowClosesAt, setWindowClosesAt] = useState("");
   const [paperFallbackEnabled, setPaperFallbackEnabled] = useState(false);
+  const qrScanUrl = activeQr
+    ? `${window.location.origin}/attendance/scan#session=${activeQr.sessionReference}&token=${activeQr.rawToken}`
+    : null;
 
   async function refreshSessions() {
     const res = await fetch("/api/attendance/sessions?limit=50");
@@ -71,7 +75,10 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
     }
   }
 
-  async function handleTransition(sessionReference: string, targetStatus: "open" | "closed" | "cancelled") {
+  async function handleTransition(
+    sessionReference: string,
+    targetStatus: "open" | "closed" | "cancelled",
+  ) {
     setMessage(null);
     setError(null);
     const reason =
@@ -107,7 +114,24 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
       return;
     }
     setActiveQr(payload);
-    setMessage(`Issued QR token sequence #${payload.tokenSequence} (prior session tokens rotated).`);
+    setMessage(
+      `Issued QR token sequence #${payload.tokenSequence} (prior session tokens rotated).`,
+    );
+  }
+
+  async function handleRevokeQr(sessionReference: string) {
+    setMessage(null);
+    setError(null);
+    const res = await fetch(`/api/attendance/sessions/${sessionReference}/qr`, {
+      method: "DELETE",
+    });
+    const payload = (await res.json()) as { message?: string };
+    if (!res.ok) {
+      setError(payload.message ?? "Could not revoke session QR tokens.");
+      return;
+    }
+    if (activeQr?.sessionReference === sessionReference) setActiveQr(null);
+    setMessage("Active session QR tokens revoked.");
   }
 
   return (
@@ -128,12 +152,18 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
       </div>
 
       {message && (
-        <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900"
+        >
           {message}
         </div>
       )}
       {error && (
-        <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900">
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900"
+        >
           {error}
         </div>
       )}
@@ -146,8 +176,16 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
           <p className="mt-1 text-xs text-slate-700">
             Session: {activeQr.sessionReference} · Expires: {activeQr.expiresAt}
           </p>
-          <div className="mt-3 break-all rounded-xl border border-emerald-200 bg-white p-3 font-mono text-xs text-slate-900">
-            {`/attendance/scan?session=${activeQr.sessionReference}&token=${activeQr.rawToken}`}
+          <div className="mt-4 inline-block rounded-xl border border-emerald-200 bg-white p-4">
+            {qrScanUrl && (
+              <QRCodeSVG
+                value={qrScanUrl}
+                size={220}
+                level="M"
+                includeMargin
+                aria-label="Session-specific attendance QR code"
+              />
+            )}
           </div>
         </section>
       )}
@@ -300,22 +338,40 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
                     </button>
                   )}
                   {capabilities.canManageQr && session.status === "open" && (
-                    <button
-                      type="button"
-                      onClick={() => handleIssueQr(session.sessionReference)}
-                      className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white"
-                    >
-                      Issue QR
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleIssueQr(session.sessionReference)}
+                        className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Issue QR
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRevokeQr(session.sessionReference)}
+                        className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-800"
+                      >
+                        Revoke QR
+                      </button>
+                    </>
                   )}
                   {capabilities.canCreateSession && session.status === "open" && (
-                    <button
-                      type="button"
-                      onClick={() => handleTransition(session.sessionReference, "closed")}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
-                    >
-                      Close Session
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleTransition(session.sessionReference, "closed")}
+                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                      >
+                        Close Session
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTransition(session.sessionReference, "cancelled")}
+                        className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-800"
+                      >
+                        Cancel Session
+                      </button>
+                    </>
                   )}
                   {capabilities.canReadReport && (
                     <Link

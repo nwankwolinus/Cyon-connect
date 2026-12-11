@@ -3,6 +3,13 @@ import { createSupabaseAttendanceRepository } from "@/modules/attendance/infrast
 
 const sessionRef = "3f1937e0-5f82-44d9-b919-7189649763b2";
 const memberId = "5cb21e18-b2db-4729-a981-d080b52f936c";
+const parishId = "3f1937e0-5f82-44d9-b919-7189649763b2";
+
+const resolveParish = async () => ({
+  id: parishId,
+  type: "parish" as const,
+  name: "SS Joachim and Anne Catholic Church, Ijegun" as const,
+});
 
 function mockClient(rpcImpl: (fn: string, args?: Record<string, unknown>) => unknown) {
   const rpc = vi.fn(async (fn: string, args?: Record<string, unknown>) => rpcImpl(fn, args));
@@ -49,6 +56,26 @@ describe("Supabase attendance repository adapter", () => {
 
   it("parses validated QR check-in and report projections via caller RPCs", async () => {
     const { getClient, rpc } = mockClient((fn) => {
+      if (fn === "get_attendance_session_header") {
+        return {
+          data: [
+            {
+              session_reference: sessionRef,
+              meeting_title: "Monthly Meeting",
+              meeting_category: "monthly_general_meeting",
+              meeting_reference: "MGM-1",
+              session_status: "closed",
+              window_opens_at: "2026-12-04T00:00:00Z",
+              late_after_at: "2026-12-04T00:15:00Z",
+              window_closes_at: "2026-12-04T01:00:00Z",
+              closed_at: "2026-12-04T01:00:00Z",
+              paper_fallback_enabled: false,
+              paper_fallback_note: null,
+            },
+          ],
+          error: null,
+        };
+      }
       if (fn === "record_qr_attendance") {
         return {
           data: [
@@ -94,7 +121,9 @@ describe("Supabase attendance repository adapter", () => {
       return { data: null, error: { code: "42501", message: "denied" } };
     });
 
-    const repo = createSupabaseAttendanceRepository(getClient);
+    const repo = createSupabaseAttendanceRepository(getClient, {
+      resolveOperationalParish: resolveParish,
+    });
     const checkIn = await repo.recordQrAttendance({
       sessionReference: sessionRef,
       token: "0123456789abcdef0123456789abcdef",
@@ -119,6 +148,97 @@ describe("Supabase attendance repository adapter", () => {
       expect(report.value.entries).toHaveLength(1);
       expect(report.value.entries[0]!.isDerivedAbsent).toBe(true);
       expect(report.value.entries[0]!.effectiveStatus).toBe("absent");
+    }
+    expect(rpc).toHaveBeenCalledWith("get_attendance_session_header", {
+      p_session_reference: sessionRef,
+      p_parish_id: parishId,
+    });
+  });
+
+  it("preserves exact metadata for zero-row closed reports without session-list fallback", async () => {
+    const { getClient, rpc } = mockClient((fn) => {
+      if (fn === "get_attendance_session_header") {
+        return {
+          data: [
+            {
+              session_reference: sessionRef,
+              meeting_title: "Empty Closed Meeting",
+              meeting_category: "special_meeting",
+              meeting_reference: "SPECIAL-1",
+              session_status: "closed",
+              window_opens_at: "2026-12-04T00:00:00Z",
+              late_after_at: "2026-12-04T00:15:00Z",
+              window_closes_at: "2026-12-04T01:00:00Z",
+              closed_at: "2026-12-04T01:00:00Z",
+              paper_fallback_enabled: true,
+              paper_fallback_note: "Paper roll call retained",
+            },
+          ],
+          error: null,
+        };
+      }
+      if (fn === "get_attendance_session_report") {
+        return { data: [], error: null };
+      }
+      return { data: null, error: { code: "42501", message: "denied" } };
+    });
+
+    const repo = createSupabaseAttendanceRepository(getClient, {
+      resolveOperationalParish: resolveParish,
+    });
+    const report = await repo.getSessionReport(sessionRef);
+    expect(report).toEqual({
+      ok: true,
+      value: {
+        sessionReference: sessionRef,
+        meetingTitle: "Empty Closed Meeting",
+        meetingCategory: "special_meeting",
+        meetingReference: "SPECIAL-1",
+        sessionStatus: "closed",
+        windowOpensAt: "2026-12-04T00:00:00Z",
+        lateAfterAt: "2026-12-04T00:15:00Z",
+        windowClosesAt: "2026-12-04T01:00:00Z",
+        closedAt: "2026-12-04T01:00:00Z",
+        paperFallbackEnabled: true,
+        paperFallbackNote: "Paper roll call retained",
+        entries: [],
+      },
+    });
+    expect(rpc).not.toHaveBeenCalledWith("list_parish_attendance_sessions", expect.anything());
+  });
+
+  it("rejects report metadata for draft and cancelled sessions", async () => {
+    for (const status of ["draft", "cancelled"] as const) {
+      const { getClient } = mockClient((fn) => {
+        if (fn === "get_attendance_session_header") {
+          return {
+            data: [
+              {
+                session_reference: sessionRef,
+                meeting_title: "Unavailable Meeting",
+                meeting_category: "other_meeting",
+                meeting_reference: null,
+                session_status: status,
+                window_opens_at: "2026-12-04T00:00:00Z",
+                late_after_at: "2026-12-04T00:15:00Z",
+                window_closes_at: "2026-12-04T01:00:00Z",
+                closed_at: null,
+                paper_fallback_enabled: false,
+                paper_fallback_note: null,
+              },
+            ],
+            error: null,
+          };
+        }
+        return { data: null, error: { code: "42501", message: "denied" } };
+      });
+      const repo = createSupabaseAttendanceRepository(getClient, {
+        resolveOperationalParish: resolveParish,
+      });
+      expect(await repo.getSessionReport(sessionRef)).toEqual({
+        ok: false,
+        errorKind: "session_unavailable",
+      });
     }
   });
 });

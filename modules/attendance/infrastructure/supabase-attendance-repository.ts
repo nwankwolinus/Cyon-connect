@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { resolveOperationalParish } from "@/infrastructure/organization/operational-parish";
 import { createServerSupabaseClient } from "@/infrastructure/supabase/server";
 import {
   ATTENDANCE_SESSION_STATUSES,
@@ -37,6 +38,11 @@ import type {
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createServerSupabaseClient>>;
 type ServerClientFactory = () => Promise<ServerSupabaseClient>;
+type OperationalParishResolver = () => Promise<{ readonly id: string }>;
+
+interface AttendanceRepositoryDependencies {
+  readonly resolveOperationalParish?: OperationalParishResolver;
+}
 
 const uuid = z.string().uuid();
 const ts = z.string().min(1);
@@ -137,6 +143,20 @@ const parishSessionRowSchema = z.object({
   derived_absent_count: z.number().int().min(0),
 });
 
+const sessionHeaderRowSchema = z.object({
+  session_reference: uuid,
+  meeting_title: z.string(),
+  meeting_category: z.enum(MEETING_CATEGORIES),
+  meeting_reference: z.string().nullable(),
+  session_status: z.enum(ATTENDANCE_SESSION_STATUSES),
+  window_opens_at: ts,
+  late_after_at: ts,
+  window_closes_at: ts,
+  closed_at: ts.nullable(),
+  paper_fallback_enabled: z.boolean(),
+  paper_fallback_note: z.string().nullable(),
+});
+
 const reportRowSchema = z.object({
   session_reference: uuid,
   meeting_title: z.string(),
@@ -174,7 +194,10 @@ const historyEntryRowSchema = z.object({
   occurred_at: ts,
 });
 
-function classifyRpcError(error: { code?: string; message?: string }): AttendanceRepositoryErrorKind {
+function classifyRpcError(error: {
+  code?: string;
+  message?: string;
+}): AttendanceRepositoryErrorKind {
   const msg = error.message ?? "";
   if (error.code === "23505") return "conflict";
   if (error.code === "22023") return "invalid";
@@ -204,11 +227,27 @@ function fail<T>(errorKind: AttendanceRepositoryErrorKind): RepositoryResult<T> 
  */
 export function createSupabaseAttendanceRepository(
   getClient: ServerClientFactory = createServerSupabaseClient,
+  dependencies: AttendanceRepositoryDependencies = {},
 ): AttendanceRepository {
+  const resolveParish = dependencies.resolveOperationalParish ?? resolveOperationalParish;
+
+  async function getConfiguredParishId(): Promise<RepositoryResult<string>> {
+    try {
+      const parish = await resolveParish();
+      return { ok: true, value: parish.id };
+    } catch {
+      return { ok: false, errorKind: "unavailable" };
+    }
+  }
+
   return {
     async getMyCapabilities(): Promise<RepositoryResult<AttendanceActorCapabilities>> {
+      const parish = await getConfiguredParishId();
+      if (!parish.ok) return parish;
       const client: SupabaseClient = await getClient();
-      const { data, error } = await client.rpc("get_my_attendance_actor_capabilities");
+      const { data, error } = await client.rpc("get_my_attendance_actor_capabilities", {
+        p_parish_id: parish.value,
+      });
       if (error) return fail(classifyRpcError(error));
       const row = Array.isArray(data) ? data[0] : data;
       const parsed = capabilitiesRowSchema.safeParse(row);
@@ -229,7 +268,11 @@ export function createSupabaseAttendanceRepository(
       };
     },
 
-    async createSession(input: CreateSessionInput): Promise<RepositoryResult<CreatedSessionResult>> {
+    async createSession(
+      input: CreateSessionInput,
+    ): Promise<RepositoryResult<CreatedSessionResult>> {
+      const parish = await getConfiguredParishId();
+      if (!parish.ok) return parish;
       const client: SupabaseClient = await getClient();
       const { data, error } = await client.rpc("create_attendance_session", {
         p_meeting_title: input.meetingTitle,
@@ -242,6 +285,7 @@ export function createSupabaseAttendanceRepository(
         p_window_closes_at: input.windowClosesAt,
         p_paper_fallback_enabled: input.paperFallbackEnabled,
         p_paper_fallback_note: input.paperFallbackNote ?? null,
+        p_parish_id: parish.value,
       });
       if (error) return fail(classifyRpcError(error));
       const row = Array.isArray(data) ? data[0] : data;
@@ -427,11 +471,16 @@ export function createSupabaseAttendanceRepository(
       return { ok: true, value: items };
     },
 
-    async listParishSessions(filter): Promise<RepositoryResult<readonly AttendanceSessionSummary[]>> {
+    async listParishSessions(
+      filter,
+    ): Promise<RepositoryResult<readonly AttendanceSessionSummary[]>> {
+      const parish = await getConfiguredParishId();
+      if (!parish.ok) return parish;
       const client: SupabaseClient = await getClient();
       const { data, error } = await client.rpc("list_parish_attendance_sessions", {
         p_status: filter.status ?? null,
         p_limit: filter.limit,
+        p_parish_id: parish.value,
       });
       if (error) return fail(classifyRpcError(error));
       if (!Array.isArray(data)) return fail("unavailable");
@@ -464,32 +513,44 @@ export function createSupabaseAttendanceRepository(
     async getSessionReport(
       sessionReference: string,
     ): Promise<RepositoryResult<AttendanceSessionReport>> {
+      const parish = await getConfiguredParishId();
+      if (!parish.ok) return parish;
       const client: SupabaseClient = await getClient();
+      const { data: headerData, error: headerError } = await client.rpc(
+        "get_attendance_session_header",
+        {
+          p_session_reference: sessionReference,
+          p_parish_id: parish.value,
+        },
+      );
+      if (headerError) return fail(classifyRpcError(headerError));
+      const headerRow = Array.isArray(headerData) ? headerData[0] : headerData;
+      const header = sessionHeaderRowSchema.safeParse(headerRow);
+      if (!header.success) return fail("unavailable");
+      if (header.data.session_status === "draft" || header.data.session_status === "cancelled") {
+        return fail("session_unavailable");
+      }
+
       const { data, error } = await client.rpc("get_attendance_session_report", {
         p_session_reference: sessionReference,
       });
       if (error) return fail(classifyRpcError(error));
       if (!Array.isArray(data)) return fail("unavailable");
       if (data.length === 0) {
-        // Check session header via list when report has 0 roster members yet.
-        const sessions = await this.listParishSessions({ limit: 100 });
-        if (!sessions.ok) return fail(sessions.errorKind);
-        const match = sessions.value.find((s) => s.sessionReference === sessionReference);
-        if (!match) return fail("session_unavailable");
         return {
           ok: true,
           value: {
-            sessionReference: match.sessionReference,
-            meetingTitle: match.meetingTitle,
-            meetingCategory: match.meetingCategory,
-            meetingReference: match.meetingReference,
-            sessionStatus: match.status,
-            windowOpensAt: match.windowOpensAt,
-            lateAfterAt: match.lateAfterAt,
-            windowClosesAt: match.windowClosesAt,
-            closedAt: null,
-            paperFallbackEnabled: match.paperFallbackEnabled,
-            paperFallbackNote: null,
+            sessionReference: header.data.session_reference,
+            meetingTitle: header.data.meeting_title,
+            meetingCategory: header.data.meeting_category,
+            meetingReference: header.data.meeting_reference,
+            sessionStatus: header.data.session_status,
+            windowOpensAt: header.data.window_opens_at,
+            lateAfterAt: header.data.late_after_at,
+            windowClosesAt: header.data.window_closes_at,
+            closedAt: header.data.closed_at,
+            paperFallbackEnabled: header.data.paper_fallback_enabled,
+            paperFallbackNote: header.data.paper_fallback_note,
             entries: [],
           },
         };

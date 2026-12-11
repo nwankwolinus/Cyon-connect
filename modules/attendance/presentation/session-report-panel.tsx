@@ -20,7 +20,7 @@ export function SessionReportAndMarkingPanel({
   initialHistory,
 }: Props) {
   const [report, setReport] = useState<AttendanceSessionReport>(initialReport);
-  const [history] = useState<readonly AttendanceRecordHistoryEntry[]>(initialHistory);
+  const [history, setHistory] = useState<readonly AttendanceRecordHistoryEntry[]>(initialHistory);
   const [targetMemberId, setTargetMemberId] = useState("");
   const [attendanceStatus, setAttendanceStatus] = useState("present");
   const [sourceKind, setSourceKind] = useState("manual_executive");
@@ -31,9 +31,15 @@ export function SessionReportAndMarkingPanel({
   const [error, setError] = useState<string | null>(null);
 
   async function refreshReport() {
-    const res = await fetch(`/api/attendance/sessions/${report.sessionReference}/report`);
-    if (res.ok) {
-      setReport((await res.json()) as AttendanceSessionReport);
+    const [reportRes, historyRes] = await Promise.all([
+      fetch(`/api/attendance/sessions/${report.sessionReference}/report`),
+      fetch(`/api/attendance/sessions/${report.sessionReference}/history`),
+    ]);
+    if (reportRes.ok) {
+      setReport((await reportRes.json()) as AttendanceSessionReport);
+    }
+    if (historyRes.ok) {
+      setHistory((await historyRes.json()) as AttendanceRecordHistoryEntry[]);
     }
   }
 
@@ -95,12 +101,18 @@ export function SessionReportAndMarkingPanel({
       </div>
 
       {feedback && (
-        <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900"
+        >
           {feedback}
         </div>
       )}
       {error && (
-        <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900">
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900"
+        >
           {error}
         </div>
       )}
@@ -118,8 +130,12 @@ export function SessionReportAndMarkingPanel({
                 onChange={(e) => setMode(e.target.value as "mark" | "correct")}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               >
-                {capabilities.canManualMark && <option value="mark">Initial Manual / Reconciliation Mark</option>}
-                {capabilities.canCorrectRecord && <option value="correct">Audited Correction</option>}
+                {capabilities.canManualMark && (
+                  <option value="mark">Initial Manual / Reconciliation Mark</option>
+                )}
+                {capabilities.canCorrectRecord && (
+                  <option value="correct">Audited Correction</option>
+                )}
               </select>
             </div>
             <div>

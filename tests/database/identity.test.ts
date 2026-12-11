@@ -42,6 +42,7 @@ describe("schema inventory", () => {
       { routine_name: "decide_membership_application", grantee: "authenticated" },
       { routine_name: "get_application_guidance_consent_gate", grantee: "authenticated" },
       { routine_name: "get_attendance_record_history", grantee: "authenticated" },
+      { routine_name: "get_attendance_session_header", grantee: "authenticated" },
       { routine_name: "get_attendance_session_report", grantee: "authenticated" },
       {
         routine_name: "get_current_technical_director_workspace_context",

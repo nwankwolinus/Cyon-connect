@@ -2,6 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   hasTrustedAppOrigin: vi.fn(() => true),
+  consumeQrCheckInRateLimit: vi.fn(() => ({
+    allowed: true,
+    retryAfterSeconds: 0,
+  })),
+  consumeQrIssueRateLimit: vi.fn(() => ({
+    allowed: true,
+    retryAfterSeconds: 0,
+  })),
   services: {
     getMyCapabilities: vi.fn(),
     createSession: vi.fn(),
@@ -26,9 +34,24 @@ vi.mock("@/modules/attendance/composition", () => ({
   createAttendanceServiceRoot: () => mocks.services,
 }));
 
+vi.mock("@/infrastructure/http/attendance-request-rate-limit", () => ({
+  consumeQrCheckInRateLimit: mocks.consumeQrCheckInRateLimit,
+  consumeQrIssueRateLimit: mocks.consumeQrIssueRateLimit,
+}));
+
 import { GET as getSessions, POST as postSessions } from "@/app/api/attendance/sessions/route";
 import { POST as postQrCheckIn } from "@/app/api/attendance/qr-check-in/route";
-import { POST as postManualMark, PATCH as patchCorrection } from "@/app/api/attendance/sessions/[reference]/marks/route";
+import {
+  DELETE as deleteQrIssue,
+  POST as postQrIssue,
+} from "@/app/api/attendance/sessions/[reference]/qr/route";
+import { POST as postSessionStatus } from "@/app/api/attendance/sessions/[reference]/status/route";
+import { GET as getSessionReport } from "@/app/api/attendance/sessions/[reference]/report/route";
+import { GET as getRecordHistory } from "@/app/api/attendance/sessions/[reference]/history/route";
+import {
+  POST as postManualMark,
+  PATCH as patchCorrection,
+} from "@/app/api/attendance/sessions/[reference]/marks/route";
 import { GET as getMyHistory } from "@/app/api/attendance/my-history/route";
 
 const sessionRef = "3f1937e0-5f82-44d9-b919-7189649763b2";
@@ -46,6 +69,14 @@ describe("attendance API routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.hasTrustedAppOrigin.mockReturnValue(true);
+    mocks.consumeQrCheckInRateLimit.mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    mocks.consumeQrIssueRateLimit.mockReturnValue({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
   });
 
   it("blocks untrusted cross-origin mutations with 403 and no-store headers", async () => {
@@ -107,16 +138,63 @@ describe("attendance API routes", () => {
     expect(ok.status).toBe(201);
   });
 
+  it("returns 429 for throttled QR check-in and issuance requests", async () => {
+    mocks.consumeQrCheckInRateLimit.mockReturnValueOnce({
+      allowed: false,
+      retryAfterSeconds: 12,
+    });
+    const checkIn = await postQrCheckIn(
+      postReq("http://localhost:3000/api/attendance/qr-check-in", {
+        sessionReference: sessionRef,
+        token: "0123456789abcdef0123456789abcdef",
+      }),
+    );
+    expect(checkIn.status).toBe(429);
+    expect(checkIn.headers.get("retry-after")).toBe("12");
+    expect(mocks.services.submitQrCheckIn).not.toHaveBeenCalled();
+
+    mocks.consumeQrIssueRateLimit.mockReturnValueOnce({
+      allowed: false,
+      retryAfterSeconds: 15,
+    });
+    const issue = await postQrIssue(
+      postReq(`http://localhost:3000/api/attendance/sessions/${sessionRef}/qr`, {
+        ttlSeconds: 900,
+      }),
+      { params: Promise.resolve({ reference: sessionRef }) },
+    );
+    expect(issue.status).toBe(429);
+    expect(issue.headers.get("retry-after")).toBe("15");
+    expect(mocks.services.issueQrToken).not.toHaveBeenCalled();
+
+    mocks.consumeQrIssueRateLimit.mockReturnValueOnce({
+      allowed: false,
+      retryAfterSeconds: 20,
+    });
+    const revoke = await deleteQrIssue(
+      new Request(`http://localhost:3000/api/attendance/sessions/${sessionRef}/qr`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ reference: sessionRef }) },
+    );
+    expect(revoke.status).toBe(429);
+    expect(mocks.services.revokeQrTokens).not.toHaveBeenCalled();
+  });
+
   it("routes session creation, manual mark, correction, and history queries cleanly", async () => {
     mocks.services.listParishSessions.mockResolvedValueOnce({ kind: "permitted", value: [] });
-    const listRes = await getSessions(new Request("http://localhost:3000/api/attendance/sessions?limit=25"));
+    const listRes = await getSessions(
+      new Request("http://localhost:3000/api/attendance/sessions?limit=25"),
+    );
     expect(listRes.status).toBe(200);
 
     mocks.services.createSession.mockResolvedValueOnce({
       kind: "permitted",
       value: { sessionReference: sessionRef, status: "draft", createdAt: "2026-12-04T00:00:00Z" },
     });
-    const createRes = await postSessions(postReq("http://localhost:3000/api/attendance/sessions", {}));
+    const createRes = await postSessions(
+      postReq("http://localhost:3000/api/attendance/sessions", {}),
+    );
     expect(createRes.status).toBe(201);
 
     mocks.services.recordManualAttendance.mockResolvedValueOnce({
@@ -166,7 +244,59 @@ describe("attendance API routes", () => {
     expect(corrRes.status).toBe(200);
 
     mocks.services.listMyAttendanceHistory.mockResolvedValueOnce({ kind: "permitted", value: [] });
-    const histRes = await getMyHistory(new Request("http://localhost:3000/api/attendance/my-history?limit=10"));
+    const histRes = await getMyHistory(
+      new Request("http://localhost:3000/api/attendance/my-history?limit=10"),
+    );
     expect(histRes.status).toBe(200);
+  });
+
+  it("routes session status transitions and report reads", async () => {
+    mocks.services.transitionSessionStatus.mockResolvedValueOnce({
+      kind: "permitted",
+      value: {
+        sessionReference: sessionRef,
+        previousStatus: "draft",
+        resultingStatus: "open",
+        closedAt: null,
+        cancelledAt: null,
+      },
+    });
+    const transition = await postSessionStatus(
+      postReq(`http://localhost:3000/api/attendance/sessions/${sessionRef}/status`, {
+        targetStatus: "open",
+      }),
+      { params: Promise.resolve({ reference: sessionRef }) },
+    );
+    expect(transition.status).toBe(200);
+
+    mocks.services.getSessionReport.mockResolvedValueOnce({
+      kind: "permitted",
+      value: {
+        sessionReference: sessionRef,
+        meetingTitle: "December Meeting",
+        meetingCategory: "monthly_general_meeting",
+        meetingReference: null,
+        sessionStatus: "closed",
+        windowOpensAt: "2026-12-04T00:00:00Z",
+        lateAfterAt: "2026-12-04T00:15:00Z",
+        windowClosesAt: "2026-12-04T01:00:00Z",
+        closedAt: "2026-12-04T01:00:00Z",
+        paperFallbackEnabled: false,
+        paperFallbackNote: null,
+        entries: [],
+      },
+    });
+    const report = await getSessionReport(
+      new Request(`http://localhost:3000/api/attendance/sessions/${sessionRef}/report`),
+      { params: Promise.resolve({ reference: sessionRef }) },
+    );
+    expect(report.status).toBe(200);
+
+    mocks.services.getRecordHistory.mockResolvedValueOnce({ kind: "permitted", value: [] });
+    const history = await getRecordHistory(
+      new Request(`http://localhost:3000/api/attendance/sessions/${sessionRef}/history`),
+      { params: Promise.resolve({ reference: sessionRef }) },
+    );
+    expect(history.status).toBe(200);
   });
 });
