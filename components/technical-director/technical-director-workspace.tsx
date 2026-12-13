@@ -28,7 +28,7 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
               aria-current="page"
               className="rounded-lg border border-emerald-900/15 bg-emerald-50 px-3 py-1.5 text-emerald-950"
             >
-              Technical Director Workspace
+              Technical Admin Workspace
             </span>
             {showReviewQueueLink ? (
               <Link
@@ -61,13 +61,13 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
             id="td-workspace-heading"
             className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl"
           >
-            Technical Director Workspace
+            Technical Admin Workspace
           </h1>
           <p className="mt-2 text-sm font-medium text-emerald-100">
-            Technical Director · {context.parishName}
+            Technical Admin · {context.parishName}
           </p>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-emerald-100/90">
-            You are signed in to your active parish Technical Director appointment. This workspace
+            You are signed in to your active parish Technical Admin appointment. This workspace
             is separate from your personal CYON membership application.
           </p>
         </section>
@@ -102,7 +102,7 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
                 <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Active appointment
                 </dt>
-                <dd className="mt-1 font-medium text-slate-900">Technical Director</dd>
+                <dd className="mt-1 font-medium text-slate-900">Technical Admin</dd>
                 <dd className="mt-0.5 text-xs font-medium text-emerald-800">
                   Appointment status: Active
                 </dd>
@@ -145,7 +145,7 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
                 Applicant Portal
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                Your Technical Director appointment does not alter or approve your personal
+                Your Technical Admin appointment does not alter or approve your personal
                 membership application. Open the Applicant Portal to view your separate application
                 status.
               </p>
@@ -174,7 +174,7 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
                 Authorized parish capabilities
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                Capabilities derived from your live server-verified Technical Director permission
+                Capabilities derived from your live server-verified Technical Admin permission
                 grants ({capabilities.length} active).
               </p>
             </div>
@@ -185,7 +185,7 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
               role="status"
               className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
             >
-              No active Technical Director permission grants are currently assigned to this
+              No active Technical Admin permission grants are currently assigned to this
               appointment.
             </p>
           ) : (
@@ -226,7 +226,7 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
 
       <footer className="mt-auto border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-1 px-5 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <p>© {new Date().getFullYear()} CYON Connect · Technical Director Workspace</p>
+          <p>© {new Date().getFullYear()} CYON Connect · Technical Admin Workspace</p>
           <p>{context.parishName}</p>
         </div>
       </footer>

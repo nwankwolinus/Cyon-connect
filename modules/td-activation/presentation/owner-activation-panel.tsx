@@ -51,7 +51,7 @@ export function OwnerActivationPanel({
           (permission): permission is string => typeof permission === "string",
         ),
       });
-      setMessage("Technical Director activation verified.");
+      setMessage("Technical Admin activation verified.");
     } catch {
       setMessage("Activation is unavailable. No success has been recorded here.");
     } finally {
@@ -66,7 +66,7 @@ export function OwnerActivationPanel({
           Owner-authorised appointment
         </p>
         <h1 id="td-activation-heading" className="mt-2 text-3xl font-bold text-emerald-950">
-          Activate Technical Director
+          Activate Technical Admin
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
           Confirm the one-time appointment for the existing identity below. The account remains a
@@ -106,7 +106,7 @@ export function OwnerActivationPanel({
       </dl>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6">
-        <h2 className="font-semibold text-slate-900">Technical Director permission ceiling</h2>
+        <h2 className="font-semibold text-slate-900">Technical Admin permission ceiling</h2>
         <ul className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
           {disclosure.permissionCeiling.map((permission) => (
             <li key={permission} className="break-all">
@@ -132,7 +132,7 @@ export function OwnerActivationPanel({
               className="mt-1 size-4 accent-emerald-800"
             />
             <span>
-              I confirm the appointment of this existing account as Technical Director for the
+              I confirm the appointment of this existing account as Technical Admin for the
               parish shown, with only the eight permissions listed above.
             </span>
           </label>
@@ -152,7 +152,7 @@ export function OwnerActivationPanel({
             Account: {disclosure.accountType} · active · member link: none
           </p>
           <p className="mt-1 text-sm text-emerald-900">
-            Appointment: Technical Director · parish-scoped
+            Appointment: Technical Admin · parish-scoped
           </p>
           <p className="mt-1 break-all text-xs text-emerald-900">
             Appointment reference: {result.appointmentId}

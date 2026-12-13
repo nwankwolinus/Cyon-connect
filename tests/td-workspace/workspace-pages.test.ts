@@ -51,8 +51,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("Technical Director workspace routing and access", () => {
-  it("routes an authorized Technical Director after sign-in to the workspace", async () => {
+describe("Technical Admin workspace routing and access", () => {
+  it("routes an authorized Technical Admin after sign-in to the workspace", async () => {
     mocks.getAccess.mockResolvedValue({ kind: "permitted", context });
     await expect(PostLoginPage()).rejects.toThrow("redirect:/technical-director");
   });
@@ -88,13 +88,13 @@ describe("Technical Director workspace routing and access", () => {
     expect(unavailableMarkup).not.toContain("Authorized parish capabilities");
   });
 
-  it("renders the Technical Director workspace for an authorized caller without exposing internal DB IDs", async () => {
+  it("renders the Technical Admin workspace for an authorized caller without exposing internal DB IDs", async () => {
     mocks.getAccess.mockResolvedValueOnce({ kind: "permitted", context });
     const markup = renderToStaticMarkup(await TechnicalDirectorWorkspacePage());
 
     expect(markup).toContain("CYON CONNECT");
-    expect(markup).toContain("Technical Director Workspace");
-    expect(markup).toContain("Technical Director");
+    expect(markup).toContain("Technical Admin Workspace");
+    expect(markup).toContain("Technical Admin");
     expect(markup).toContain(context.parishName);
     expect(markup).toContain(context.userEmail);
     expect(markup).toContain("Non-member executive account");
@@ -139,6 +139,6 @@ describe("Technical Director workspace routing and access", () => {
         },
       }),
     );
-    expect(emptyMarkup).toContain("No active Technical Director permission grants");
+    expect(emptyMarkup).toContain("No active Technical Admin permission grants");
   });
 });

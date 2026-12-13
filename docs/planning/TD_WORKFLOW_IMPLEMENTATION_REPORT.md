@@ -1,11 +1,19 @@
-# Technical Director Workflow Implementation Report
+# Technical Admin Workflow Implementation Report
 
 **Branch:** `development`
 **Status:** IMPLEMENTED LOCALLY; HOSTED DEPLOYMENT AND LIVE BROWSER VERIFICATION PENDING AUTHORIZATION
 
 ## 1. Scope and implementation result
 
-The Technical Director workspace now replaces the static workflow placeholders with server-enforced workflow entry points. The eight approved permission identifiers remain unchanged and the Technical Director ceiling is unchanged.
+## 1A. Technical Admin membership approval update
+
+Forward migration `20261212110000_technical_admin_membership_approval_authority.sql` adds the existing
+`membership_application.queue.read`, `membership_application.details.read`,
+`membership_application.approve`, and `membership_application.reject` permissions to the retained
+internal `technical_director` position ceiling and active appointments. The user-facing role name is
+Technical Admin. Existing Secretary and President approval permissions remain unchanged.
+
+The Technical Admin workspace replaces the static workflow placeholders with server-enforced workflow entry points. The retained internal position identifier remains `technical_director`, while the role is displayed as Technical Admin. The live ceiling includes the existing governance and protected-data permissions plus membership queue, detail, approve and reject permissions.
 
 | Workflow                                                | Implementation state           | Execution path                                                                     |
 | ------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
@@ -21,21 +29,21 @@ The Technical Director workspace now replaces the static workflow placeholders w
 ## 2. Security and architecture
 
 - Existing `assign_cyon_executive_role`, `revoke_cyon_executive_role`, `grant_cyon_executive_permission`, and `revoke_cyon_executive_permission` RPCs remain the only role/permission mutation authority.
-- The new target projection requires an applicable Technical Director governance permission and returns only active parish accounts, live appointments, and live grants.
+- The new target projection requires an applicable Technical Admin governance permission and returns only active parish accounts, live appointments, and live grants.
 - Role and permission grants remain bounded by the existing `executive_position_permission_ceiling`.
 - All administrative mutations require trusted same-origin requests, server-side caller authentication, exact parish scope, and append-only audit records.
 - Safeguarding records are stored separately from ordinary application projections, direct application-role table access is revoked, and reads are audited.
 - Audit reads are exact-parish, filterable, cursor-paginated, read-only, and exclude their own audit-read events.
 - Contingency activation/revocation uses a dedicated append-only delegation model and requires an active platform-admin role assignment, exact parish scope, bounded action allowlist, approved permission allowlist, and explicit authorization/identity references.
-- The contingency model intentionally has no browser activation endpoint because the approved architecture requires server-controlled activation. The new CLI uses the caller's Technical Director JWT and never a service-role credential.
-- No Technical Director permission ceiling or RLS policy was weakened.
+- The contingency model intentionally has no browser activation endpoint because the approved architecture requires server-controlled activation. The new CLI uses the caller's Technical Admin JWT and never a service-role credential.
+- No Technical Admin permission ceiling or RLS policy was weakened beyond the explicitly approved membership review permissions.
 
 ## 3. Implemented artifacts
 
 ### Database
 
 - `supabase/migrations/20261211150000_td_governance_workflows.sql`
-  - Technical Director target projection
+  - Technical Admin target projection
   - Safeguarding metadata table and purpose-limited read RPC
   - Cursor-paginated authorization audit RPC
   - Bounded platform-admin contingency delegation/history and activation/revoke/status RPCs

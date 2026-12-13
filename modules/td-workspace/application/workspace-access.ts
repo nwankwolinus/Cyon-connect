@@ -17,7 +17,11 @@ export type TechnicalDirectorWorkspaceAccess =
 export type TechnicalDirectorCapability = {
   readonly code: TechnicalDirectorPermissionCode;
   readonly label: string;
-  readonly category: "Executive Governance" | "Safeguarding & Compliance" | "Security Audit";
+  readonly category:
+    | "Executive Governance"
+    | "Membership Review"
+    | "Safeguarding & Compliance"
+    | "Security Audit";
   readonly description: string;
   readonly availability: "Available" | "Server-controlled";
 };
@@ -72,6 +76,30 @@ const PERMISSION_CATALOG: Record<
     label: "Read membership review security audit",
     category: "Security Audit",
     description: "Inspect authorized parish-scoped membership review security audit events.",
+    availability: "Available",
+  },
+  "membership_application.queue.read": {
+    label: "Review membership application queue",
+    category: "Membership Review",
+    description: "View pending membership applications within the authorised parish.",
+    availability: "Available",
+  },
+  "membership_application.details.read": {
+    label: "Review membership application details",
+    category: "Membership Review",
+    description: "Open an individual application within the authorised parish.",
+    availability: "Available",
+  },
+  "membership_application.approve": {
+    label: "Approve membership applications",
+    category: "Membership Review",
+    description: "Approve an eligible application through the existing lifecycle and audit controls.",
+    availability: "Available",
+  },
+  "membership_application.reject": {
+    label: "Reject membership applications",
+    category: "Membership Review",
+    description: "Reject an application with a mandatory reason and append-only history.",
     availability: "Available",
   },
 };

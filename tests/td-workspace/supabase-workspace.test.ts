@@ -31,7 +31,7 @@ const rpcContext = {
 
 afterEach(() => vi.clearAllMocks());
 
-describe("Supabase Technical Director workspace adapter", () => {
+describe("Supabase Technical Admin workspace adapter", () => {
   it("verifies the Auth session and requests caller-bound context without client-supplied parameters", async () => {
     mocks.getUser.mockResolvedValue({
       data: {
@@ -115,7 +115,10 @@ describe("Supabase Technical Director workspace adapter", () => {
     await expect(getTechnicalDirectorWorkspaceAccess()).resolves.toEqual({ kind: "unavailable" });
 
     mocks.rpc.mockResolvedValueOnce({
-      data: { ...rpcContext, permission_codes: ["membership_application.queue.read"] },
+      data: {
+        ...rpcContext,
+        permission_codes: ["membership_application.queue.read", "platform.admin"],
+      },
       error: null,
     });
     await expect(getTechnicalDirectorWorkspaceAccess()).resolves.toEqual({ kind: "unavailable" });

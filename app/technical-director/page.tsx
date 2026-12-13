@@ -32,7 +32,7 @@ export default async function TechnicalDirectorWorkspacePage() {
               Workspace verification unavailable
             </h1>
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              We could not verify your Technical Director appointment. No workspace data is being
+              We could not verify your Technical Admin appointment. No workspace data is being
               shown. Please try again later, or open your applicant portal.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm font-semibold">

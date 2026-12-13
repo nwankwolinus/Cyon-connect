@@ -25,11 +25,11 @@ export default async function TechnicalDirectorActivationPage() {
       ? "Sign in with the designated project owner identity to continue."
       : state.kind === "disabled"
         ? "Owner activation is not enabled for this application environment."
-        : "This account is not designated to initiate the Technical Director appointment.";
+        : "This account is not designated to initiate the Technical Admin appointment.";
   return (
     <main className="grid min-h-screen place-items-center bg-[#f7f8f4] px-4 py-10">
       <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center">
-        <h1 className="text-2xl font-bold text-emerald-950">Technical Director activation</h1>
+        <h1 className="text-2xl font-bold text-emerald-950">Technical Admin activation</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600">{message}</p>
         {state.kind === "unauthenticated" ? (
           <Link

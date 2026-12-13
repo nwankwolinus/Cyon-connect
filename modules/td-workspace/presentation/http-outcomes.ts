@@ -22,7 +22,7 @@ export function mapGovernanceOutcome(outcome: GovernanceOutcome, successStatus: 
           ? 400
           : 503;
   return NextResponse.json(
-    { message: "Technical Director workflow could not be completed." },
+    { message: "Technical Admin workflow could not be completed." },
     { status, headers: tdGovernanceHeaders },
   );
 }

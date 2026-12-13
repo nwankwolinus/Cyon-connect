@@ -63,7 +63,7 @@ const preflight = {
   conflictingAppointmentAbsent: true,
 };
 
-describe("Technical Director bootstrap manifest v2", () => {
+describe("Technical Admin bootstrap manifest v2", () => {
   it("pins the bootstrap operator to the owner-confirmed TD email", () => {
     expect(TD_BOOTSTRAP_EMAIL).toBe("nwankwolinus9@gmail.com");
   });

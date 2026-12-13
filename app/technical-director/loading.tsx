@@ -8,10 +8,10 @@ export default function TechnicalDirectorWorkspaceLoading() {
         className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm"
       >
         <p className="text-xs font-bold uppercase tracking-[0.15em] text-emerald-800">
-          Technical Director Workspace
+          Technical Admin Workspace
         </p>
         <p className="mt-3 text-sm font-medium text-slate-700">
-          Verifying your Technical Director appointment...
+          Verifying your Technical Admin appointment...
         </p>
       </div>
     </main>

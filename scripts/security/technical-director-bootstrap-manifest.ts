@@ -103,7 +103,7 @@ export function parseTdBootstrapManifest(
     expires <= issued ||
     expires.getTime() - issued.getTime() > 15 * 60_000
   ) {
-    throw new Error("Technical Director manifest timestamps are invalid or expired.");
+    throw new Error("Technical Admin manifest timestamps are invalid or expired.");
   }
   const permissions = parsed.permission_ceiling.split(",");
   if (new Set(permissions).size !== permissions.length)

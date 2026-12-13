@@ -8,7 +8,7 @@ function client(rpc: (fn: string, args?: Record<string, unknown>) => unknown) {
   return vi.fn(async () => ({ rpc: vi.fn(async (fn, args) => rpc(fn, args)) }) as never);
 }
 
-describe("Technical Director governance repository", () => {
+describe("Technical Admin governance repository", () => {
   it("passes the configured parish explicitly and maps target projections", async () => {
     const getClient = client((fn) => {
       if (fn !== "list_technical_director_governance_targets") {

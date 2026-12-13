@@ -12,7 +12,11 @@ const permissionCeiling = [
   "executive.permission.revoke",
   "executive.role.assign",
   "executive.role.revoke",
+  "membership_application.approve",
+  "membership_application.details.read",
   "membership_application.guidance_consent.evidence.read",
+  "membership_application.queue.read",
+  "membership_application.reject",
   "membership_application.safeguarding.read",
   "membership_review_security_audit.read",
 ];
@@ -47,7 +51,7 @@ beforeAll(async () => {
 
 afterAll(async () => db.close());
 
-describe("owner-authorised Technical Director activation", () => {
+describe("owner-authorised Technical Admin activation", () => {
   it("rejects direct browser invocation and a mismatched designated owner", async () => {
     await expect(
       as(db, "authenticated", ownerUid, () =>
@@ -104,7 +108,7 @@ describe("owner-authorised Technical Director activation", () => {
     expect((await db.query("select id from public.members")).rows).toEqual([]);
   });
 
-  it("provisions, activates, bootstraps and verifies exactly eight parish grants", async () => {
+  it("provisions, activates, bootstraps and verifies exactly twelve parish grants", async () => {
     const testKey = Buffer.from("synthetic-owner-activation-key-32-bytes", "utf8");
     await db.query("insert into vault.decrypted_secrets(name,decrypted_secret) values ($1,$2)", [
       "cyon-technical-director-bootstrap-v1",
@@ -188,7 +192,7 @@ describe("owner-authorised Technical Director activation", () => {
           [result.rows[0]!.appointment_id],
         )
       ).rows[0]?.count,
-    ).toBe(8);
+    ).toBe(12);
     await expect(
       db.query(
         "delete from authorization_private.executive_position_permission_ceiling where position_code='technical_director'",

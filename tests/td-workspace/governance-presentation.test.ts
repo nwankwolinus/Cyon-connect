@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { TechnicalDirectorGovernance } from "@/modules/td-workspace/presentation/technical-director-governance";
 import { TD_PERMISSION_CEILING } from "@/shared/technical-director-permissions";
 
-describe("Technical Director governance presentation", () => {
+describe("Technical Admin governance presentation", () => {
   it("renders available actions and honest server-controlled contingency status", () => {
     const markup = renderToStaticMarkup(
       createElement(TechnicalDirectorGovernance, {

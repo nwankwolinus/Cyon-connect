@@ -17,7 +17,7 @@ const sampleContext: TechnicalDirectorWorkspaceContext = {
 };
 
 describe("post-login workspace routing", () => {
-  it("directs a verified active Technical Director to the TD workspace", () => {
+  it("directs a verified active Technical Admin to the workspace", () => {
     expect(
       postLoginDestination({
         kind: "permitted",
@@ -36,10 +36,10 @@ describe("post-login workspace routing", () => {
   });
 });
 
-describe("Technical Director capability projection", () => {
-  it("describes only the actually granted permissions within the approved eight-permission ceiling", () => {
+describe("Technical Admin capability projection", () => {
+  it("describes only the actually granted permissions within the approved Technical Admin ceiling", () => {
     const full = describeTechnicalDirectorPermissions(TD_PERMISSION_CEILING);
-    expect(full).toHaveLength(8);
+    expect(full).toHaveLength(12);
     expect(full.map((item) => item.code)).toEqual([...TD_PERMISSION_CEILING]);
 
     const subset = describeTechnicalDirectorPermissions([

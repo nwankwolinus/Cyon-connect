@@ -39,7 +39,7 @@ export default async function TechnicalDirectorGovernancePage() {
         </div>
       </header>
       <div className="mx-auto max-w-6xl py-8">
-        <h1 className="text-3xl font-bold text-emerald-950">Technical Director Governance</h1>
+        <h1 className="text-3xl font-bold text-emerald-950">Technical Admin Governance</h1>
         <p className="mt-2 text-sm text-slate-600">
           Live, parish-scoped administrative workflows with explicit confirmation and audit.
         </p>

@@ -47,7 +47,7 @@ function request(path: string, method = "GET", body?: unknown) {
   });
 }
 
-describe("Technical Director governance routes", () => {
+describe("Technical Admin governance routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.hasTrustedAppOrigin.mockReturnValue(true);

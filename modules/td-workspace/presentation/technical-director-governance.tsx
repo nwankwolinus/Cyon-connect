@@ -393,7 +393,7 @@ export function TechnicalDirectorGovernance({
           <h2 className="text-lg font-semibold text-amber-950">Contingency authority</h2>
           <p className="mt-2 text-sm text-amber-900">
             Activation remains server-controlled and is unavailable from this browser endpoint. Use
-            the server-only contingency CLI with a current Technical Director session; no
+            the server-only contingency CLI with a current Technical Admin session; no
             service-role credentials or browser activation path are used.
           </p>
           {contingency.map((item) => (

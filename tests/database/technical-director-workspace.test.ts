@@ -25,14 +25,21 @@ async function createTechnicalDirector(authUserId: string, parishId: string) {
         granted_by_reference, grant_reference)
      select $1, permission_code, null, 'controlled-bootstrap:test',
             'synthetic-' || permission_code
-     from authorization_private.executive_position_permission_ceiling
-     where position_code='technical_director'`,
+     from authorization_private.executive_position_permission_ceiling ceiling
+     where ceiling.position_code='technical_director'
+       and not exists (
+         select 1
+         from authorization_private.executive_permission_grants g
+         where g.appointment_id=$1
+           and g.permission_code=ceiling.permission_code
+           and g.revoked_at is null
+       )`,
     [appointment.rows[0]!.id],
   );
   return { accountId, appointmentId: appointment.rows[0]!.id };
 }
 
-describe("authenticated Technical Director workspace context", () => {
+describe("authenticated Technical Admin workspace context", () => {
   it("returns only the caller's active non-member appointment and live ceiling grants", async () => {
     db = await freshDb();
     const ownerId = await seed.authUser(db);
@@ -69,7 +76,11 @@ describe("authenticated Technical Director workspace context", () => {
       "executive.permission.revoke",
       "executive.role.assign",
       "executive.role.revoke",
+      "membership_application.approve",
+      "membership_application.details.read",
       "membership_application.guidance_consent.evidence.read",
+      "membership_application.queue.read",
+      "membership_application.reject",
       "membership_application.safeguarding.read",
       "membership_review_security_audit.read",
     ]);
@@ -116,7 +127,7 @@ describe("authenticated Technical Director workspace context", () => {
       ),
     );
     expect(result.rows[0]?.context.permission_codes).not.toContain("executive.role.assign");
-    expect(result.rows[0]?.context.permission_codes).toHaveLength(7);
+    expect(result.rows[0]?.context.permission_codes).toHaveLength(11);
 
     // Suspended/inactive account must not be authorized even while appointment is unrevoked.
     await db.query("update public.user_accounts set account_status='suspended' where id=$1", [

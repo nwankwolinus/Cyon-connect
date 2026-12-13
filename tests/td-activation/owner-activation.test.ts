@@ -19,7 +19,7 @@ const identity = {
   bannedUntil: null,
 };
 
-describe("owner-authorised TD activation policy", () => {
+describe("owner-authorised Technical Admin activation policy", () => {
   it("uses the single owner-confirmed email for the fixed Auth UID", () => {
     expect(TD_TARGET_EMAIL).toBe("nwankwolinus9@gmail.com");
     expect(TD_BOOTSTRAP_EMAIL).toBe(TD_TARGET_EMAIL);
@@ -107,7 +107,7 @@ describe("owner-authorised TD activation policy", () => {
     expect(projectRefFromSupabaseUrl("https://evil@crfcglxcsnmeovnipnko.supabase.co")).toBeNull();
   });
 
-  it("accepts read-back only for the active non-member TD with the exact eight grants", () => {
+  it("accepts read-back only for the active non-member Technical Admin with the exact approved grants", () => {
     const expected = [...TD_PERMISSION_CEILING].sort();
     const valid = {
       accountId: "account-id",

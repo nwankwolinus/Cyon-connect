@@ -45,7 +45,7 @@ export function ApplicantDashboard({
               href="/technical-director"
               className="text-sm font-semibold text-emerald-900 underline"
             >
-              Technical Director Workspace
+              Technical Admin Workspace
             </Link>
           ) : null}
           {showReviewQueueLink ? (

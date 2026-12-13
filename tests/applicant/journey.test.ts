@@ -89,16 +89,16 @@ describe("applicant journey landing", () => {
     expect(markup).toContain('href="/membership-review"');
   });
 
-  it("hides the membership review and Technical Director links from an unauthorised applicant", async () => {
+  it("hides the membership review and Technical Admin links from an unauthorised applicant", async () => {
     const markup = renderToStaticMarkup(await ApplicantPage());
 
     expect(markup).not.toContain("Membership review");
     expect(markup).not.toContain('href="/membership-review"');
-    expect(markup).not.toContain("Technical Director Workspace");
+    expect(markup).not.toContain("Technical Admin Workspace");
     expect(markup).not.toContain('href="/technical-director"');
   });
 
-  it("lets an active Technical Director access their own submitted application independently", async () => {
+  it("lets an active Technical Admin access their own submitted application independently", async () => {
     mocks.getTechnicalDirectorWorkspaceAccess.mockResolvedValueOnce({
       kind: "permitted",
       context: {
@@ -129,7 +129,7 @@ describe("applicant journey landing", () => {
     expect(markup).toContain("submitted");
     expect(markup).toContain("12 November 2026");
     expect(markup).toContain("Received. The application has not yet been reviewed.");
-    expect(markup).toContain("Technical Director Workspace");
+    expect(markup).toContain("Technical Admin Workspace");
     expect(markup).toContain('href="/technical-director"');
     expect(mocks.getMyMembershipApplicationOverview).toHaveBeenCalledWith();
     expect(mocks.getMyMembershipApplicationOverview.mock.calls[0]).toEqual([]);

@@ -156,7 +156,7 @@ describe("Supabase application identity reader", () => {
 });
 
 describe("Supabase executive authority reader", () => {
-  it("resolves Technical Director authority for active non_member_executive via established RPC", async () => {
+  it("resolves Technical Admin authority for active non_member_executive via established RPC", async () => {
     const { getClient, rpc } = createClient({
       rpcData: {
         appointment_id: appointmentId,

@@ -226,7 +226,7 @@ describe("parish-scoped CYON executive authorization and consent access", () => 
           ),
         )
       ).rows[0]?.allowed,
-    ).toBe(false);
+    ).toBe(true);
     const bootstrapRecord = await db.query<{
       target_auth_user_id: string;
       target_account_id: string;
@@ -443,6 +443,63 @@ describe("parish-scoped CYON executive authorization and consent access", () => 
     }
   });
 
+  it("grants the renamed Technical Admin membership review and decision authority", async () => {
+    const activeTd = await db.query<{ account_id: string }>(
+      `select account_id from authorization_private.executive_appointments
+       where position_code='technical_director' and revoked_at is null`,
+    );
+    expect(activeTd.rows).toHaveLength(1);
+    const required = [
+      "membership_application.queue.read",
+      "membership_application.details.read",
+      "membership_application.approve",
+      "membership_application.reject",
+    ];
+    const grants = await db.query<{ permission_code: string }>(
+      `select g.permission_code
+       from authorization_private.executive_permission_grants g
+       where g.appointment_id=(select id from authorization_private.executive_appointments
+                               where position_code='technical_director' and revoked_at is null)
+         and g.revoked_at is null
+         and g.permission_code=any($1::text[])`,
+      [required],
+    );
+    expect(grants.rows.map((row) => row.permission_code).sort()).toEqual(required.sort());
+
+    const applicant = await seed.authUser(db);
+    const application = await db.query<{ id: string }>(
+      `insert into membership_private.applications(applicant_auth_id,org_unit_id,status,submitted_at)
+       values ($1,$2,'submitted',now()) returning id`,
+      [applicant, parishId],
+    );
+    const applicationId = application.rows[0]!.id;
+    expect(
+      (
+        await as(db, "authenticated", td.authUserId, () =>
+          db.query<{ can_read: boolean }>(
+            "select public.can_read_membership_application_review_queue() as can_read",
+          ),
+        )
+      ).rows[0]?.can_read,
+    ).toBe(true);
+
+    const rejected = await as(db, "authenticated", td.authUserId, () =>
+      db.query<{ decision_id: string }>(
+        "select * from public.decide_membership_application($1,'rejected',null,null,'Not eligible in current parish review','synthetic-evidence',$2,null)",
+        [applicationId, randomUUID()],
+      ),
+    );
+    expect(rejected.rows).toHaveLength(1);
+    await expect(
+      as(db, "authenticated", td.authUserId, () =>
+        db.query(
+          "select * from public.decide_membership_application($1,'rejected',null,null,'Duplicate rejection','synthetic-evidence',$2,null)",
+          [applicationId, randomUUID()],
+        ),
+      ),
+    ).rejects.toThrow(/application_not_decidable/i);
+  });
+
   it("executes TD governance projections and role/permission lifecycle through existing audited RPCs", async () => {
     const target = await seed.person(db, { account: "active", membership: "active" });
     const targets = await as(db, "authenticated", td.authUserId, () =>
@@ -615,7 +672,7 @@ describe("parish-scoped CYON executive authorization and consent access", () => 
     expect(status.rows[0]?.revoked_at).toBeInstanceOf(Date);
   });
 
-  it("transfers Technical Director authority only through predecessor-first atomic handover", async () => {
+  it("transfers Technical Admin authority only through predecessor-first atomic handover", async () => {
     const successor = await seed.person(db, { account: "active", membership: "active" });
     const transferred = await as(db, "authenticated", td.authUserId, () =>
       db.query<{ transfer_technical_director: string }>(
