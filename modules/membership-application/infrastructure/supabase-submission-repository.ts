@@ -31,6 +31,17 @@ function bytea(value: Uint8Array): string {
   return `\\x${Buffer.from(value).toString("hex")}`;
 }
 
+export class SubmissionUnavailableError extends Error {
+  readonly sqlstate: string | null;
+
+  constructor(sqlstate?: unknown) {
+    super("submission_unavailable");
+    this.name = "SubmissionUnavailableError";
+    this.sqlstate =
+      typeof sqlstate === "string" && /^[A-Z0-9]{5}$/.test(sqlstate) ? sqlstate : null;
+  }
+}
+
 export function createSupabaseSubmissionRepository(): SubmissionRepository {
   return {
     async submit(record) {
@@ -62,7 +73,7 @@ export function createSupabaseSubmissionRepository(): SubmissionRepository {
         if (error.code === "55000" && error.message.includes("legacy_submission_retry_unavailable")) {
           throw new Error("legacy_submission_retry_unavailable");
         }
-        throw new Error("submission_unavailable");
+        throw new SubmissionUnavailableError(error.code);
       }
       const row = Array.isArray(data) ? data[0] : data;
       if (
@@ -71,7 +82,7 @@ export function createSupabaseSubmissionRepository(): SubmissionRepository {
         typeof row.application_reference !== "string" ||
         row.application_status !== "submitted"
       ) {
-        throw new Error("submission_unavailable");
+        throw new SubmissionUnavailableError();
       }
       return {
         applicationId: row.application_id,

@@ -123,6 +123,44 @@ function canonicalize(value: unknown): string {
     .join(",")}}`;
 }
 
+const SAFE_SUBMISSION_ERROR_CODES = new Set([
+  "dob_key_provider_unavailable",
+  "dob_kms_provider_unavailable",
+  "dob_key_unavailable",
+  "dob_key_invalid",
+  "dob_key_id_invalid",
+  "submission_integrity_key_unavailable",
+  "submission_integrity_key_invalid",
+  "submission_unavailable",
+]);
+
+type SubmissionFailureStage =
+  | "dob_key_provider"
+  | "submission_integrity_key"
+  | "parish_resolution"
+  | "photo_verification"
+  | "dob_encryption"
+  | "dob_commitment"
+  | "submission_rpc";
+
+function safeSubmissionErrorMetadata(error: unknown): {
+  readonly errorCode: string;
+  readonly sqlstate?: string;
+} {
+  const errorCode =
+    error instanceof Error && SAFE_SUBMISSION_ERROR_CODES.has(error.message)
+      ? error.message
+      : "unexpected_error";
+  const rawSqlstate =
+    error && typeof error === "object" && "sqlstate" in error
+      ? (error as { sqlstate?: unknown }).sqlstate
+      : undefined;
+  if (typeof rawSqlstate === "string" && /^[A-Z0-9]{5}$/.test(rawSqlstate)) {
+    return { errorCode, sqlstate: rawSqlstate };
+  }
+  return { errorCode };
+}
+
 export async function submitMembershipApplication(input: {
   readonly applicantAuthId: string;
   readonly verifiedEmail: string;
@@ -137,16 +175,21 @@ export async function submitMembershipApplication(input: {
   if (!parsed.success) return { kind: "invalid" };
   if (!z.string().uuid().safeParse(input.passportPhotoId).success) return { kind: "invalid_photo" };
 
+  let failureStage: SubmissionFailureStage = "dob_key_provider";
   try {
     // Submission crypto is independent from approval assertion signing.
     const dobKeyProvider = getDobKeyProvider();
+    failureStage = "submission_integrity_key";
     const submissionIntegrityKey = getSubmissionIntegrityHmacKey();
+    failureStage = "parish_resolution";
     const parish = await resolveOperationalParish();
+    failureStage = "photo_verification";
     const passportPhotoVerified = await verifyApplicantPassportPhotoForSubmission({
       applicantAuthId: input.applicantAuthId,
       parishId: parish.id,
       photoId: input.passportPhotoId,
     });
+    failureStage = "dob_encryption";
     const dob = await encryptDateOfBirth(parsed.data.dateOfBirth, dobKeyProvider, {
       applicantAuthId: input.applicantAuthId,
       parishId: parish.id,
@@ -154,6 +197,7 @@ export async function submitMembershipApplication(input: {
     const payload = toPersistedApplicationPayload(parsed.data, input.verifiedEmail);
     // A dedicated server-keyed commitment binds same-key retries to DOB without storing
     // a reversible/plain DOB digest. Randomized ciphertext cannot provide stable retry identity.
+    failureStage = "dob_commitment";
     let dobCommitment: string;
     try {
       dobCommitment = createDobSubmissionCommitment(
@@ -174,6 +218,7 @@ export async function submitMembershipApplication(input: {
       .digest();
     // The per-operation random key keeps the persisted payload digest non-reversible.
     const payloadDigest = createHmac("sha256", input.idempotencyKey).update(requestDigest).digest();
+    failureStage = "submission_rpc";
     const result = await createSupabaseSubmissionRepository().submit({
       applicantAuthId: input.applicantAuthId,
       parishId: parish.id,
@@ -198,6 +243,10 @@ export async function submitMembershipApplication(input: {
       return { kind: "conflict" };
     if (error instanceof Error && error.message === "legacy_submission_retry_unavailable")
       return { kind: "legacy_retry_unavailable" };
+    applicantApplicationLogger.error("membership application submission failed", {
+      failureStage,
+      ...safeSubmissionErrorMetadata(error),
+    });
     return { kind: "unavailable" };
   }
 }

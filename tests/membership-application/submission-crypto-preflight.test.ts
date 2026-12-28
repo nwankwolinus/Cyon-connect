@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getSubmissionKey: vi.fn(),
   encryptDob: vi.fn(),
   submit: vi.fn(),
+  logError: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -45,7 +46,12 @@ vi.mock(
   }),
 );
 vi.mock("@/infrastructure/logging/console-logger", () => ({
-  createConsoleLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+  createConsoleLogger: () => ({
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: mocks.logError,
+  }),
 }));
 
 import { submitMembershipApplication } from "@/modules/membership-application/composition";
@@ -235,5 +241,67 @@ describe("submission cryptographic preflight", () => {
     for (const [record] of mocks.submit.mock.calls.slice(2)) {
       expect(Buffer.from(record.payloadDigest)).not.toEqual(baseline);
     }
+  });
+
+  it("logs safe failure stage and code without PII or secrets when crypto config is missing", async () => {
+    mocks.getDobKeyProvider.mockImplementationOnce(() => {
+      throw new Error("dob_key_provider_unavailable");
+    });
+    const result = await submitMembershipApplication({
+      applicantAuthId,
+      verifiedEmail: "private-synthetic@example.test",
+      idempotencyKey: "66666666-6666-4666-8666-666666666666",
+      draft: validDraft(),
+      passportPhotoId,
+      guidanceConsentRequired: false,
+    });
+    expect(result).toEqual({ kind: "unavailable" });
+    expect(mocks.logError).toHaveBeenCalledWith("membership application submission failed", {
+      failureStage: "dob_key_provider",
+      errorCode: "dob_key_provider_unavailable",
+    });
+    const logged = JSON.stringify(mocks.logError.mock.calls);
+    expect(logged).not.toContain("2000-01-01");
+    expect(logged).not.toContain("private-synthetic@example.test");
+    expect(logged).not.toContain("Synthetic");
+  });
+
+  it("logs safe SQLSTATE and hides raw database messages on submission RPC failure", async () => {
+    const rpcError = Object.assign(new Error("submission_unavailable"), { sqlstate: "42883" });
+    mocks.submit.mockRejectedValueOnce(rpcError);
+    const result = await submitMembershipApplication({
+      applicantAuthId,
+      verifiedEmail: "private-synthetic@example.test",
+      idempotencyKey: "66666666-6666-4666-8666-666666666666",
+      draft: validDraft(),
+      passportPhotoId,
+      guidanceConsentRequired: false,
+    });
+    expect(result).toEqual({ kind: "unavailable" });
+    expect(mocks.logError).toHaveBeenCalledWith("membership application submission failed", {
+      failureStage: "submission_rpc",
+      errorCode: "submission_unavailable",
+      sqlstate: "42883",
+    });
+  });
+
+  it("sanitizes unknown error messages and malformed SQLSTATE values in logs", async () => {
+    const unexpected = Object.assign(new Error("sensitive payload leaked 2000-01-01"), {
+      sqlstate: "not-a-sqlstate",
+    });
+    mocks.submit.mockRejectedValueOnce(unexpected);
+    const result = await submitMembershipApplication({
+      applicantAuthId,
+      verifiedEmail: "private-synthetic@example.test",
+      idempotencyKey: "66666666-6666-4666-8666-666666666666",
+      draft: validDraft(),
+      passportPhotoId,
+      guidanceConsentRequired: false,
+    });
+    expect(result).toEqual({ kind: "unavailable" });
+    expect(mocks.logError).toHaveBeenCalledWith("membership application submission failed", {
+      failureStage: "submission_rpc",
+      errorCode: "unexpected_error",
+    });
   });
 });
