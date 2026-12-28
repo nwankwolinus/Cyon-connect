@@ -14,41 +14,65 @@ export const applicationScreeningInputSchema = z
     rationale: z.string().trim().min(1).max(2000),
     evidenceReference: z.string().trim().min(1).max(500).nullable(),
     operationId: z.string().uuid(),
+    matchedMemberId: z.string().uuid().nullable().optional().default(null),
   })
   .strict();
-export const applicationDecisionInputSchema = z
-  .object({
-    decision: z.enum(["approved", "rejected"]),
-    memberResolution: z.enum(["new_member", "existing_member"]).nullable(),
-    existingMemberId: z.string().uuid().nullable(),
-    rationale: z.string().trim().min(1).max(2000),
-    evidenceReference: z.string().trim().min(1).max(500).nullable(),
-    operationId: z.string().uuid(),
-  })
-  .strict()
-  .superRefine((value, context) => {
-    if (
-      value.decision === "rejected" &&
-      (value.memberResolution !== null || value.existingMemberId !== null)
-    ) {
-      context.addIssue({ code: "custom", message: "Invalid rejection shape" });
-    }
-    if (value.decision === "approved" && value.memberResolution === null) {
-      context.addIssue({ code: "custom", message: "Approval requires member resolution" });
-    }
-    if (value.memberResolution === "new_member" && value.existingMemberId !== null) {
-      context.addIssue({
-        code: "custom",
-        message: "New member resolution cannot include a member id",
-      });
-    }
-    if (value.memberResolution === "existing_member" && value.existingMemberId === null) {
-      context.addIssue({
-        code: "custom",
-        message: "Existing member resolution requires a member id",
-      });
-    }
-  });
+const decisionFields = {
+  rationale: z.string().trim().min(1).max(2000),
+  evidenceReference: z.string().trim().min(1).max(500).nullable(),
+  operationId: z.string().uuid(),
+};
+
+export const applicationDecisionInputSchema = z.discriminatedUnion("decision", [
+  z.object({
+    decision: z.literal("approved"),
+    memberResolution: z.enum(["new_member", "existing_member"]),
+    existingMemberReference: z.string().uuid().nullable(),
+    screeningOutcome: z.enum(["confirmed_duplicate", "not_duplicate", "inconclusive"]),
+    screeningRationale: z.string().trim().min(1).max(2000),
+    screeningMemberReference: z.string().uuid().nullable(),
+    ...decisionFields,
+  }).strict(),
+  z
+    .object({
+      decision: z.literal("rejected"),
+      memberResolution: z.null(),
+      existingMemberReference: z.null(),
+      ...decisionFields,
+    })
+    .strict(),
+]).superRefine((value, context) => {
+  if (value.decision !== "approved") return;
+  if (value.memberResolution === "new_member" && value.existingMemberReference !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "New member resolution cannot include an existing member reference",
+    });
+  }
+  if (
+    value.memberResolution === "existing_member" &&
+    (value.existingMemberReference === null ||
+      value.screeningOutcome !== "confirmed_duplicate" ||
+      value.screeningMemberReference !== value.existingMemberReference)
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "Existing member resolution requires the confirmed member match",
+    });
+  }
+  if (value.memberResolution === "new_member" && value.screeningOutcome !== "not_duplicate") {
+    context.addIssue({ code: "custom", message: "New member resolution requires no match" });
+  }
+  if (value.screeningOutcome === "confirmed_duplicate" && value.screeningMemberReference === null) {
+    context.addIssue({
+      code: "custom",
+      message: "A confirmed member match requires a selected member",
+    });
+  }
+  if (value.screeningOutcome !== "confirmed_duplicate" && value.screeningMemberReference !== null) {
+    context.addIssue({ code: "custom", message: "Only a confirmed match can select a member" });
+  }
+});
 export const reviewQueueQuerySchema = z
   .object({
     status: reviewableApplicationStatusSchema.optional(),
@@ -116,6 +140,45 @@ const optionalOrdinaryFields = {
     .optional(),
 };
 
+export const reviewApplicationSupplementSchema = z
+  .object({
+    emergencyContact: z
+      .object({
+        fullName: nullableString,
+        relationship: nullableString,
+        primaryPhone: nullableString,
+        alternativePhone: nullableString,
+        purposeAcknowledged: z.boolean().nullable(),
+      })
+      .strict()
+      .nullable(),
+    school: nullableString,
+    photoAvailable: z.boolean(),
+    safeguardingAvailable: z.boolean(),
+    guidanceConsentRequired: z.boolean(),
+    consentStatus: z.enum(["pending", "verified", "rejected"]).nullable(),
+    consentEvidence: z
+      .array(
+        z
+          .object({
+            decision: z.enum(["verified", "rejected"]),
+            evidenceReference: z.string(),
+            recordedAt: z.string().datetime({ offset: true }),
+          })
+          .strict(),
+      )
+      .nullable(),
+  })
+  .strict();
+
+export const reviewMemberMatchSchema = z
+  .object({
+    memberReference: z.string().uuid(),
+    memberName: z.string().min(1),
+    associatedAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+
 export const reviewApplicationDetailSchema = z
   .object({
     applicationReference: z.string().uuid(),
@@ -156,6 +219,17 @@ export const reviewApplicationDetailSchema = z
           .strict(),
         occupation: z.object({ status: nullableString, description: nullableString }).strict(),
         societies: z.array(z.string()),
+        emergencyContact: z
+          .object({
+            fullName: nullableString,
+            relationship: nullableString,
+            primaryPhone: nullableString,
+            alternativePhone: nullableString,
+            purposeAcknowledged: z.boolean().nullable(),
+          })
+          .strict()
+          .optional(),
+        school: nullableString.optional(),
         ...optionalOrdinaryFields,
       })
       .strict(),
@@ -165,3 +239,5 @@ export const reviewApplicationDetailSchema = z
 export type ReviewQueueItem = z.infer<typeof reviewQueueItemSchema>;
 export type ReviewApplicationDetail = z.infer<typeof reviewApplicationDetailSchema>;
 export type ReviewQueueQuery = z.infer<typeof reviewQueueQuerySchema>;
+export type ReviewApplicationSupplement = z.infer<typeof reviewApplicationSupplementSchema>;
+export type ReviewMemberMatch = z.infer<typeof reviewMemberMatchSchema>;

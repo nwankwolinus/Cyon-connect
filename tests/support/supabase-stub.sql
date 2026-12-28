@@ -38,7 +38,7 @@ create schema net;
 create function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb,
   headers jsonb default '{}'::jsonb, timeout_milliseconds integer default 2000)
 returns bigint language sql as $$ select 1::bigint $$;
-create table auth.users (id uuid primary key default gen_random_uuid(), email text, email_confirmed_at timestamptz);
+create table auth.users (id uuid primary key default gen_random_uuid(), email character varying(255), email_confirmed_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(coalesce(
     current_setting('request.jwt.claim.sub', true),

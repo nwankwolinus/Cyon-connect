@@ -62,15 +62,24 @@ describe("membership review read routes", () => {
     expect((await response.text()).toLowerCase()).not.toContain("sql");
   });
 
-  it("does not distinguish missing, unauthorized and malformed detail references", async () => {
-    for (const kind of ["denied", "invalid"] as const) {
+  it("distinguishes detail authorization failure from missing and malformed references", async () => {
+    mocks.getMembershipReviewApplicationDetail.mockResolvedValueOnce({ kind: "denied" });
+    const denied = await getDetail(new Request("http://app/api/detail"), {
+      params: Promise.resolve({ reference: "not-a-uuid" }),
+    });
+    expect(denied.status).toBe(403);
+    expect((await denied.json()).message).toContain("cannot read application details");
+
+    for (const kind of ["not_found", "invalid"] as const) {
       mocks.getMembershipReviewApplicationDetail.mockResolvedValueOnce({ kind });
       const response = await getDetail(new Request("http://app/api/detail"), {
         params: Promise.resolve({ reference: "not-a-uuid" }),
       });
       expect(response.status).toBe(404);
       expect(response.headers.get("cache-control")).toBe("no-store");
-      expect(await response.json()).toEqual({ message: "Application is unavailable." });
+      expect(await response.json()).toEqual({
+        message: "No application is available in your parish review scope.",
+      });
     }
   });
 

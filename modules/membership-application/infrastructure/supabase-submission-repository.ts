@@ -13,6 +13,7 @@ export type SubmissionRecord = {
   readonly guidanceConsentRequired: boolean;
   readonly dobEnvelope: Uint8Array;
   readonly dobKeyVersion: string;
+  readonly digestVersion: 2;
 };
 
 export type SubmissionResult = {
@@ -34,7 +35,7 @@ export function createSupabaseSubmissionRepository(): SubmissionRepository {
   return {
     async submit(record) {
       const { data, error } = await createAdminSupabaseClient().rpc(
-        "submit_membership_application_with_protected_dob",
+        "submit_membership_application_with_protected_dob_v2",
         {
           p_applicant_auth_id: record.applicantAuthId,
           p_org_unit_id: record.parishId,
@@ -47,6 +48,7 @@ export function createSupabaseSubmissionRepository(): SubmissionRepository {
           p_guidance_consent_required: record.guidanceConsentRequired,
           p_dob_envelope: bytea(record.dobEnvelope),
           p_dob_key_version: record.dobKeyVersion,
+          p_payload_digest_version: record.digestVersion,
         },
       );
       if (error) {
@@ -56,6 +58,9 @@ export function createSupabaseSubmissionRepository(): SubmissionRepository {
         }
         if (error.code === "22023" && error.message.includes("idempotency_payload_conflict")) {
           throw new Error("idempotency_conflict");
+        }
+        if (error.code === "55000" && error.message.includes("legacy_submission_retry_unavailable")) {
+          throw new Error("legacy_submission_retry_unavailable");
         }
         throw new Error("submission_unavailable");
       }

@@ -3,6 +3,36 @@ import { createAdminSupabaseClient } from "@/infrastructure/supabase/admin";
 
 const bucket = "membership-applicant-photos";
 
+export type PassportPhotoStorageFailure =
+  "permission_denied" | "bucket_missing" | "network_failure" | "storage_failure";
+
+export class PassportPhotoStorageError extends Error {
+  constructor(readonly failure: PassportPhotoStorageFailure) {
+    super("photo_unavailable");
+    this.name = "PassportPhotoStorageError";
+  }
+}
+
+function classifyStorageFailure(error: unknown): PassportPhotoStorageError {
+  if (error instanceof PassportPhotoStorageError) return error;
+  const fields =
+    typeof error === "object" && error !== null
+      ? (error as { status?: unknown; statusCode?: unknown; code?: unknown; error?: unknown })
+      : {};
+  const status = Number(fields.statusCode ?? fields.status);
+  const code = String(fields.code ?? fields.error ?? "");
+  if (status === 403 || code === "AccessDenied" || code === "Unauthorized") {
+    return new PassportPhotoStorageError("permission_denied");
+  }
+  if (status === 404 && (code === "NoSuchBucket" || code === "BucketNotFound")) {
+    return new PassportPhotoStorageError("bucket_missing");
+  }
+  if (error instanceof TypeError || (error instanceof Error && /fetch|network/i.test(error.name))) {
+    return new PassportPhotoStorageError("network_failure");
+  }
+  return new PassportPhotoStorageError("storage_failure");
+}
+
 export function createSupabasePassportPhotoStorage(fetchImplementation?: typeof fetch) {
   const storage = createAdminSupabaseClient(fetchImplementation).storage.from(bucket);
   async function removeObject(path: string): Promise<"deleted" | "already_absent"> {
@@ -14,12 +44,16 @@ export function createSupabasePassportPhotoStorage(fetchImplementation?: typeof 
   }
   return {
     async upload(path: string, bytes: Buffer) {
-      const { error } = await storage.upload(path, bytes, {
-        contentType: "image/jpeg",
-        upsert: false,
-        cacheControl: "0",
-      });
-      if (error) throw new Error("photo_unavailable");
+      try {
+        const { error } = await storage.upload(path, bytes, {
+          contentType: "image/jpeg",
+          upsert: false,
+          cacheControl: "0",
+        });
+        if (error) throw classifyStorageFailure(error);
+      } catch (error) {
+        throw classifyStorageFailure(error);
+      }
     },
     async download(path: string): Promise<Buffer> {
       const { data, error } = await storage.download(path);

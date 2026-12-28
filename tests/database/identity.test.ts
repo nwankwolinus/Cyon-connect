@@ -36,6 +36,8 @@ describe("schema inventory", () => {
     expect(r.rows).toEqual([
       { routine_name: "activate_platform_admin_contingency", grantee: "authenticated" },
       { routine_name: "assign_cyon_executive_role", grantee: "authenticated" },
+      { routine_name: "can_decide_membership_application_review", grantee: "authenticated" },
+      { routine_name: "can_read_membership_application_review_details", grantee: "authenticated" },
       { routine_name: "can_read_membership_application_review_queue", grantee: "authenticated" },
       { routine_name: "correct_attendance_record", grantee: "authenticated" },
       { routine_name: "create_attendance_session", grantee: "authenticated" },
@@ -76,20 +78,33 @@ describe("schema inventory", () => {
       { routine_name: "transfer_technical_director", grantee: "authenticated" },
       { routine_name: "transition_attendance_session_status", grantee: "authenticated" },
       { routine_name: "verify_application_guidance_consent", grantee: "authenticated" },
+      { routine_name: "withdraw_my_membership_application", grantee: "authenticated" },
     ]);
   });
 
-  it("keeps privileged review resolver and failure-audit RPCs server-only", async () => {
+  it("keeps privileged review resolvers and failure-audit RPCs server-only", async () => {
     const result = await db.query<{ routine_name: string; grantee: string }>(
       `select routine_name, grantee from information_schema.routine_privileges
        where routine_schema='public' and routine_name in (
-         'resolve_membership_application_decision_target','record_membership_review_failure','record_attendance_failure_audit'
+         'resolve_membership_application_decision_target',
+         'resolve_membership_application_review_target',
+         'read_membership_application_review_supplement',
+         'resolve_membership_application_review_photo',
+         'search_membership_review_member_matches',
+         'resolve_membership_review_member_match',
+         'record_membership_review_failure',
+         'record_attendance_failure_audit'
        ) and grantee in ('PUBLIC','anon','authenticated','service_role') order by routine_name, grantee`,
     );
     expect(result.rows).toEqual([
+      { routine_name: "read_membership_application_review_supplement", grantee: "service_role" },
       { routine_name: "record_attendance_failure_audit", grantee: "service_role" },
       { routine_name: "record_membership_review_failure", grantee: "service_role" },
       { routine_name: "resolve_membership_application_decision_target", grantee: "service_role" },
+      { routine_name: "resolve_membership_application_review_photo", grantee: "service_role" },
+      { routine_name: "resolve_membership_application_review_target", grantee: "service_role" },
+      { routine_name: "resolve_membership_review_member_match", grantee: "service_role" },
+      { routine_name: "search_membership_review_member_matches", grantee: "service_role" },
     ]);
   });
 

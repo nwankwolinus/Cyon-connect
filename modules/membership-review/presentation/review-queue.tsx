@@ -6,8 +6,17 @@ import type { ReviewQueueItem, ReviewQueuePage } from "../application/review-con
 import { rememberQueuePageCursor } from "./queue-cursor";
 
 type QueueResponse = ReviewQueuePage;
+export type ReviewQueueWorkflow = "queue" | "details" | "approve" | "reject";
 
-export function ReviewQueue({ initialPage }: { readonly initialPage: QueueResponse }) {
+export function ReviewQueue({
+  initialPage,
+  workflow = "queue",
+  fromTechnicalAdmin = false,
+}: {
+  readonly initialPage: QueueResponse;
+  readonly workflow?: ReviewQueueWorkflow;
+  readonly fromTechnicalAdmin?: boolean;
+}) {
   const [page, setPage] = useState(initialPage);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
@@ -46,17 +55,38 @@ export function ReviewQueue({ initialPage }: { readonly initialPage: QueueRespon
     void load(null, 0, true);
   }
 
+  const heading = {
+    queue: "Membership application review",
+    details: "Membership application details",
+    approve: "Membership approval workflow",
+    reject: "Membership rejection workflow",
+  }[workflow];
+  const purpose = {
+    queue: "Review submitted applications within your authorized parish scope.",
+    details: "Open the actual submitted application details permitted by your review authority.",
+    approve: "Review an eligible application and use the existing approval workflow.",
+    reject: "Review an application and submit a decision with the required rejection reason.",
+  }[workflow];
+
   return (
     <section aria-labelledby="review-queue-heading" aria-busy={busy} className="space-y-6">
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.15em] text-amber-800">Parish staff</p>
         <h1 id="review-queue-heading" className="mt-2 text-3xl font-bold text-emerald-950">
-          Membership application review
+          {heading}
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-          Review access is limited to your current parish permissions. Personal details are shown
-          only where your assigned review projection allows them.
+          {purpose} Review access is limited to your current parish permissions; personal details
+          are shown only where your assigned review projection allows them.
         </p>
+        {fromTechnicalAdmin ? (
+          <Link
+            href="/technical-director/governance"
+            className="mt-3 inline-flex text-sm font-semibold text-emerald-900 underline"
+          >
+            Return to Technical Admin Governance
+          </Link>
+        ) : null}
       </header>
 
       <form
@@ -132,7 +162,12 @@ export function ReviewQueue({ initialPage }: { readonly initialPage: QueueRespon
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <ul className="divide-y divide-slate-200" aria-busy={busy}>
             {page.items.map((item) => (
-              <QueueRow key={item.applicationReference} item={item} />
+              <QueueRow
+                key={item.applicationReference}
+                item={item}
+                workflow={workflow}
+                fromTechnicalAdmin={fromTechnicalAdmin}
+              />
             ))}
           </ul>
         </div>
@@ -163,7 +198,19 @@ export function ReviewQueue({ initialPage }: { readonly initialPage: QueueRespon
   );
 }
 
-function QueueRow({ item }: { readonly item: ReviewQueueItem }) {
+function QueueRow({
+  item,
+  workflow,
+  fromTechnicalAdmin,
+}: {
+  readonly item: ReviewQueueItem;
+  readonly workflow: ReviewQueueWorkflow;
+  readonly fromTechnicalAdmin: boolean;
+}) {
+  const params = new URLSearchParams();
+  if (workflow === "approve" || workflow === "reject") params.set("action", workflow);
+  if (fromTechnicalAdmin) params.set("from", "technical-admin");
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
   return (
     <li className="grid gap-2 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:px-6">
       <div>
@@ -188,10 +235,14 @@ function QueueRow({ item }: { readonly item: ReviewQueueItem }) {
         </div>
       </div>
       <Link
-        href={`/membership-review/${encodeURIComponent(item.applicationReference)}`}
+        href={`/membership-review/${encodeURIComponent(item.applicationReference)}${suffix}`}
         className="inline-flex min-h-10 items-center justify-center rounded-md bg-emerald-950 px-4 text-sm font-semibold text-white"
       >
-        View application
+        {workflow === "approve"
+          ? "Review for approval"
+          : workflow === "reject"
+            ? "Review for rejection"
+            : "View application"}
       </Link>
     </li>
   );

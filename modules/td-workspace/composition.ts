@@ -8,6 +8,11 @@ export {
   type TechnicalDirectorWorkspaceAccess,
   type TechnicalDirectorWorkspaceContext,
 } from "./application/workspace-access";
+export type {
+  AuthorizationAuditEntry,
+  ContingencyStatus,
+  GovernanceTarget,
+} from "./application/governance-contracts";
 
 export function getTechnicalDirectorWorkspaceAccess() {
   return getAccess();

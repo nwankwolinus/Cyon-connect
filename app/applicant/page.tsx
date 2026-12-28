@@ -33,6 +33,7 @@ export default async function ApplicantPage() {
     return (
       <ApplicantDashboard
         overview={null}
+        applicantId={applicant.id}
         serviceUnavailable
         showReviewQueueLink={showReviewQueueLink}
         showTechnicalDirectorLink={showTechnicalDirectorLink}
@@ -45,6 +46,7 @@ export default async function ApplicantPage() {
     return (
       <ApplicantDashboard
         overview={overview}
+        applicantId={applicant.id}
         serviceUnavailable={!overview}
         submissionEnabled={submissionEnabled}
         showReviewQueueLink={showReviewQueueLink}
@@ -59,6 +61,7 @@ export default async function ApplicantPage() {
     return (
       <ApplicantDashboard
         overview={null}
+        applicantId={applicant.id}
         serviceUnavailable
         showReviewQueueLink={showReviewQueueLink}
         showTechnicalDirectorLink={showTechnicalDirectorLink}

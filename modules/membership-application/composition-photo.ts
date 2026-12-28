@@ -2,11 +2,29 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { resolveOperationalParish } from "@/infrastructure/organization/operational-parish";
 import { normalizePassportPhoto, passportPhotoLimits } from "./infrastructure/passport-photo";
-import { createSupabasePassportPhotoStorage } from "./infrastructure/supabase-passport-photo-storage";
-import { createSupabasePassportPhotoRepository } from "./infrastructure/supabase-passport-photo-repository";
+import {
+  createSupabasePassportPhotoStorage,
+  PassportPhotoStorageError,
+  type PassportPhotoStorageFailure,
+} from "./infrastructure/supabase-passport-photo-storage";
+import {
+  createSupabasePassportPhotoRepository,
+  PassportPhotoRegistrationFailure,
+} from "./infrastructure/supabase-passport-photo-repository";
 import { createSupabaseApplicantApplicationRepository } from "./infrastructure/supabase-applicant-application-repository";
+import { createConsoleLogger } from "@/infrastructure/logging/console-logger";
+import { describeError } from "@/shared/logging/logger";
 
 export { passportPhotoLimits } from "./infrastructure/passport-photo";
+
+const photoLogger = createConsoleLogger({ module: "membership-photo" });
+
+function storageFailure(
+  error: unknown,
+): PassportPhotoStorageFailure | "provider_initialization_failed" {
+  if (error instanceof PassportPhotoStorageError) return error.failure;
+  return "provider_initialization_failed";
+}
 
 async function deletePendingObject(objectPath: string) {
   await createSupabasePassportPhotoStorage().remove(objectPath);
@@ -32,8 +50,34 @@ export async function uploadApplicantPassportPhoto(input: {
 
   const photoId = randomUUID();
   const objectPath = `${input.applicantAuthId}/${input.draftId}/${photoId}.jpg`;
-  const storage = createSupabasePassportPhotoStorage();
-  await storage.upload(objectPath, normalized);
+  let storage: ReturnType<typeof createSupabasePassportPhotoStorage>;
+  try {
+    storage = createSupabasePassportPhotoStorage();
+  } catch (error) {
+    photoLogger.error("membership photograph storage initialization failed", {
+      stage: "provider_initialization",
+      failure: "provider_initialization_failed",
+      ...describeError(error),
+    });
+    throw new Error("photo_unavailable");
+  }
+  try {
+    await storage.upload(objectPath, normalized);
+  } catch (error) {
+    photoLogger.error("membership photograph storage upload failed", {
+      stage: "storage_upload",
+      failure: storageFailure(error),
+      ...describeError(error),
+    });
+    // The object path is unique and has not yet been registered in the database.
+    await storage.remove(objectPath).catch((cleanupError) => {
+      photoLogger.error("unregistered photograph cleanup failed", {
+        stage: "upload_cleanup",
+        ...describeError(cleanupError),
+      });
+    });
+    throw new Error("photo_unavailable");
+  }
 
   try {
     const registered = await createSupabasePassportPhotoRepository().register({
@@ -51,8 +95,47 @@ export async function uploadApplicantPassportPhoto(input: {
       await deletePendingObject(registered.previousObjectPath).catch(() => undefined);
     }
     return { photoId, draftUpdatedAt: registered.draftUpdatedAt };
-  } catch {
-    await storage.remove(objectPath).catch(() => undefined);
+  } catch (error) {
+    photoLogger.error("membership photograph registration failed", {
+      stage: "database_registration",
+      ...describeError(error),
+    });
+    if (
+      error instanceof PassportPhotoRegistrationFailure &&
+      error.commitState === "not_committed"
+    ) {
+      await storage.remove(objectPath).catch((cleanupError) => {
+        photoLogger.error("unregistered photograph cleanup failed", {
+          stage: "registration_cleanup",
+          ...describeError(cleanupError),
+        });
+      });
+      throw new Error("photo_unavailable");
+    }
+    // A network timeout can occur after the registration transaction committed.
+    // Reconcile before deleting so a committed draft reference never points at a
+    // removed object. If reconciliation is unavailable or finds no draft reference,
+    // preserve the object because submission may already have attached it.
+    try {
+      const latestDraft = await createSupabaseApplicantApplicationRepository().getDraft({
+        applicantAuthId: input.applicantAuthId,
+        parishId: parish.id,
+        correlationId: randomUUID(),
+      });
+      if (
+        latestDraft &&
+        "draftId" in latestDraft &&
+        latestDraft.draftId === input.draftId &&
+        latestDraft.passportPhotoId === photoId
+      ) {
+        return { photoId, draftUpdatedAt: latestDraft.updatedAt };
+      }
+    } catch (reconcileError) {
+      photoLogger.error("photograph registration could not be reconciled", {
+        stage: "registration_reconciliation",
+        ...describeError(reconcileError),
+      });
+    }
     throw new Error("photo_unavailable");
   }
 }
@@ -71,6 +154,18 @@ export async function readApplicantPassportPhoto(input: {
   if (!photo) return null;
   const bytes = await createSupabasePassportPhotoStorage().download(photo.objectPath);
   // Re-decode on every server read so missing, inaccessible, or corrupted objects fail closed.
+  return normalizePassportPhoto(bytes);
+}
+
+export async function readStoredMembershipApplicationPhoto(objectPath: string): Promise<Buffer> {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/i.test(
+      objectPath,
+    )
+  ) {
+    throw new Error("photo_unavailable");
+  }
+  const bytes = await createSupabasePassportPhotoStorage().download(objectPath);
   return normalizePassportPhoto(bytes);
 }
 

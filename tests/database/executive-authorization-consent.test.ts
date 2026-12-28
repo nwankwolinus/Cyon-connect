@@ -501,21 +501,81 @@ describe("parish-scoped CYON executive authorization and consent access", () => 
   });
 
   it("executes TD governance projections and role/permission lifecycle through existing audited RPCs", async () => {
+    const emailCol = await db.query<{ data_type: string; character_maximum_length: number }>(
+      `select data_type, character_maximum_length
+       from information_schema.columns
+       where table_schema='auth' and table_name='users' and column_name='email'`,
+    );
+    expect(emailCol.rows[0]).toEqual({
+      data_type: "character varying",
+      character_maximum_length: 255,
+    });
+
     const target = await seed.person(db, { account: "active", membership: "active" });
     const targets = await as(db, "authenticated", td.authUserId, () =>
-      db.query<{ account_id: string; email: string }>(
-        "select account_id, email from public.list_technical_director_governance_targets($1,null,50)",
+      db.query<{ account_id: string; email: string; email_pg_type: string }>(
+        "select account_id, email, pg_typeof(email)::text as email_pg_type from public.list_technical_director_governance_targets($1,null,50)",
         [parishId],
       ),
     );
     expect(targets.rows).toContainEqual(
-      expect.objectContaining({ account_id: target.accountId, email: expect.any(String) }),
+      expect.objectContaining({
+        account_id: target.accountId,
+        email: expect.any(String),
+        email_pg_type: "text",
+      }),
     );
     await expect(
       as(db, "authenticated", pro.authUserId, () =>
         db.query("select * from public.list_technical_director_governance_targets($1,null,50)", [
           parishId,
         ]),
+      ),
+    ).rejects.toThrow(/denied/i);
+    await expect(
+      as(db, "authenticated", td.authUserId, () =>
+        db.query(
+          "select * from public.list_technical_director_governance_targets('00000000-0000-4000-8000-000000000099'::uuid,null,50)",
+        ),
+      ),
+    ).rejects.toThrow(/denied/i);
+    for (const invalidLimit of [null, 0, 101]) {
+      await expect(
+        as(db, "authenticated", td.authUserId, () =>
+          db.query("select * from public.list_technical_director_governance_targets($1,null,$2)", [
+            parishId,
+            invalidLimit,
+          ]),
+        ),
+      ).rejects.toThrow(/denied/i);
+    }
+    const minLimit = await as(db, "authenticated", td.authUserId, () =>
+      db.query("select * from public.list_technical_director_governance_targets($1,null,1)", [
+        parishId,
+      ]),
+    );
+    expect(minLimit.rows.length).toBe(1);
+    const maxLimit = await as(db, "authenticated", td.authUserId, () =>
+      db.query("select * from public.list_technical_director_governance_targets($1,null,100)", [
+        parishId,
+      ]),
+    );
+    expect(maxLimit.rows.length).toBeGreaterThanOrEqual(1);
+    expect(maxLimit.rows.length).toBeLessThanOrEqual(100);
+    await expect(
+      as(db, "authenticated", td.authUserId, () =>
+        db.query(
+          "select public.assign_cyon_executive_role($1,'president',$2,'synthetic-self-assignment')",
+          [td.accountId, parishId],
+        ),
+      ),
+    ).rejects.toThrow(/denied/i);
+    await expect(
+      as(db, "authenticated", td.authUserId, () =>
+        db.query(
+          "select public.assign_cyon_executive_role($1,'technical_director',$2,'synthetic-prohibited-td')",
+          [target.accountId, parishId],
+        ),
       ),
     ).rejects.toThrow(/denied/i);
 

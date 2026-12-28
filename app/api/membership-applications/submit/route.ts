@@ -104,6 +104,15 @@ export async function POST(request: Request): Promise<Response> {
       409,
     );
   }
+  if (result.kind === "legacy_retry_unavailable") {
+    return json(
+      {
+        message:
+          "This retry cannot be safely verified against an earlier submission. Do not submit again; contact support to check the existing application.",
+      },
+      409,
+    );
+  }
   return json({ message: "The application could not be submitted. Please try again later." }, 503);
 }
 

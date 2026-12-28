@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { createCipheriv } from "node:crypto";
 import {
   decryptDateOfBirth,
   encryptDateOfBirth,
   LocalDevelopmentDataKeyProvider,
+  type DataKeyProvider,
 } from "@/modules/membership-application/infrastructure/dob-envelope";
 
 const context = {
@@ -66,6 +68,46 @@ describe("protected DOB envelope", () => {
     await expect(
       decryptDateOfBirth(Buffer.from("not-json"), "old", provider, context),
     ).rejects.toThrow("dob_envelope_invalid");
+  });
+
+  it("distinguishes invalid decrypted date data from an authentication failure", async () => {
+    const plaintextKey = Buffer.alloc(32, 0x33);
+    const nonce = Buffer.alloc(12, 0x44);
+    const cipher = createCipheriv("aes-256-gcm", plaintextKey, nonce);
+    cipher.setAAD(
+      Buffer.from(`cyon-connect/application-dob/v1:${context.applicantAuthId}:${context.parishId}`),
+    );
+    const ciphertext = Buffer.concat([
+      cipher.update("2001-02-30", "utf8"),
+      cipher.final(),
+    ]);
+    const envelope = Buffer.from(
+      JSON.stringify({
+        v: 1,
+        alg: "A256GCM",
+        keyId: "test",
+        wrappedDek: { nonce: "wrapped", ciphertext: "wrapped", tag: "wrapped" },
+        nonce: nonce.toString("base64url"),
+        ciphertext: ciphertext.toString("base64url"),
+        tag: cipher.getAuthTag().toString("base64url"),
+      }),
+    );
+    const provider: DataKeyProvider = {
+      activeKeyId: "test",
+      async generateDataKey() {
+        return {
+          plaintextKey: Buffer.from(plaintextKey),
+          wrappedDek: { nonce: "wrapped", ciphertext: "wrapped", tag: "wrapped" },
+        };
+      },
+      async unwrapDataKey() {
+        return Buffer.from(plaintextKey);
+      },
+    };
+
+    await expect(decryptDateOfBirth(envelope, "test", provider, context)).rejects.toThrow(
+      "dob_plaintext_invalid",
+    );
   });
 
   it("decrypts old envelopes after key rotation while encrypting with the new active key", async () => {

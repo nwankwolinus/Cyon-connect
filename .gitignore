@@ -26,3 +26,6 @@ supabase/.env.*
 
 # Architecture-test fixtures (created and removed by tests/architecture)
 .arch-fixture-*/
+
+# Local database backup artefact (must not be published)
+supabase/backups/hosted-schema-before-td.sql

@@ -182,6 +182,21 @@ describe("membership application submission route", () => {
     expect(await response.json()).not.toHaveProperty("applicationReference");
   });
 
+  it("explains that an unverifiable legacy retry must not be resubmitted", async () => {
+    mocks.submitMembershipApplication.mockResolvedValueOnce({ kind: "legacy_retry_unavailable" });
+    const response = await POST(
+      post({
+        draft: { dateOfBirth: "2000-01-01" },
+        passportPhotoId: "9c98d5f5-7e65-4cc3-a333-7bfbec7aa1c5",
+      }),
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      message:
+        "This retry cannot be safely verified against an earlier submission. Do not submit again; contact support to check the existing application.",
+    });
+  });
+
   it("rejects a submission with no applicant photo reference before persistence", async () => {
     const response = await POST(post({ draft: { dateOfBirth: "2000-01-01" } }));
     expect(response.status).toBe(400);

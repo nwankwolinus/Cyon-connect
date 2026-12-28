@@ -18,17 +18,15 @@ export type TechnicalDirectorCapability = {
   readonly code: TechnicalDirectorPermissionCode;
   readonly label: string;
   readonly category:
-    | "Executive Governance"
-    | "Membership Review"
-    | "Safeguarding & Compliance"
-    | "Security Audit";
+    "Executive Governance" | "Membership Review" | "Safeguarding & Compliance" | "Security Audit";
   readonly description: string;
-  readonly availability: "Available" | "Server-controlled";
+  readonly availability: "Available" | "Authorisation required" | "Server-controlled";
+  readonly additionalRequiredPermissions: readonly TechnicalDirectorPermissionCode[];
 };
 
 const PERMISSION_CATALOG: Record<
   TechnicalDirectorPermissionCode,
-  Omit<TechnicalDirectorCapability, "code">
+  Omit<TechnicalDirectorCapability, "code" | "additionalRequiredPermissions">
 > = {
   "executive.role.assign": {
     label: "Assign executive roles",
@@ -93,7 +91,8 @@ const PERMISSION_CATALOG: Record<
   "membership_application.approve": {
     label: "Approve membership applications",
     category: "Membership Review",
-    description: "Approve an eligible application through the existing lifecycle and audit controls.",
+    description:
+      "Approve an eligible application through the existing lifecycle and audit controls.",
     availability: "Available",
   },
   "membership_application.reject": {
@@ -107,10 +106,40 @@ const PERMISSION_CATALOG: Record<
 export function describeTechnicalDirectorPermissions(
   permissionCodes: readonly TechnicalDirectorPermissionCode[],
 ): readonly TechnicalDirectorCapability[] {
-  return permissionCodes.map((code) => ({
-    code,
-    ...PERMISSION_CATALOG[code],
-  }));
+  const granted = new Set(permissionCodes);
+  return permissionCodes.map((code) => {
+    const capability = PERMISSION_CATALOG[code];
+    const additionalRequiredPermissions = additionalWorkflowPermissions(code);
+    const missingAdditionalPermissions = additionalRequiredPermissions.filter(
+      (required) => !granted.has(required),
+    );
+    return {
+      code,
+      ...capability,
+      additionalRequiredPermissions,
+      availability:
+        capability.availability === "Server-controlled"
+          ? "Server-controlled"
+          : missingAdditionalPermissions.length > 0
+            ? "Authorisation required"
+            : "Available",
+    };
+  });
+}
+
+function additionalWorkflowPermissions(
+  code: TechnicalDirectorPermissionCode,
+): readonly TechnicalDirectorPermissionCode[] {
+  switch (code) {
+    case "membership_application.details.read":
+      return ["membership_application.queue.read"];
+    case "membership_application.approve":
+      return ["membership_application.queue.read", "membership_application.details.read"];
+    case "membership_application.reject":
+      return ["membership_application.queue.read", "membership_application.details.read"];
+    default:
+      return [];
+  }
 }
 
 export function postLoginDestination(access: TechnicalDirectorWorkspaceAccess): string | null {

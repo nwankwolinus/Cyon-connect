@@ -214,9 +214,27 @@ describe("applicant journey landing", () => {
       },
     });
     const rejectedMarkup = renderToStaticMarkup(await ApplicantPage());
-    expect(rejectedMarkup).toContain("This application was not approved");
-    expect(rejectedMarkup).not.toContain("Start a new application");
+    expect(rejectedMarkup).toContain("Application status: Rejected");
+    expect(rejectedMarkup).toContain(
+      "Your membership application has been reviewed and was not approved.",
+    );
+    expect(rejectedMarkup).not.toContain("Register Again");
     expect(rejectedMarkup).not.toContain('href="/applicant/form"');
+
+    mocks.isMembershipApplicationSubmissionAvailable.mockResolvedValueOnce(true);
+    mocks.getMyMembershipApplicationOverview.mockResolvedValueOnce({
+      ...emptyOverview,
+      application: {
+        id: "application-id",
+        reference: "CYON-TEST-0001",
+        status: "rejected",
+        submittedAt: "2026-11-16T09:00:00.000Z",
+        createdAt: "2026-11-16T09:00:00.000Z",
+      },
+    });
+    const reRegistrationMarkup = renderToStaticMarkup(await ApplicantPage());
+    expect(reRegistrationMarkup).toContain("Register Again");
+    expect(reRegistrationMarkup).toContain('href="/applicant/form"');
   });
 
   it.each(["submitted", "under_review", "on_hold", "approved", "rejected", "withdrawn", "closed"])(
@@ -238,6 +256,9 @@ describe("applicant journey landing", () => {
       if (status === "submitted") {
         expect(markup).toContain("Received. The application has not yet been reviewed.");
       }
+      expect(markup.includes("Withdraw Application")).toBe(
+        status === "submitted" || status === "under_review",
+      );
       expect(markup).not.toContain("temporarily unavailable");
     },
   );

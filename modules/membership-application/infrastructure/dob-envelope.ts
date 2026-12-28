@@ -133,6 +133,7 @@ export async function decryptDateOfBirth(
   if (value.keyId !== keyVersion) throw new Error("dob_key_version_mismatch");
   const plaintextKey = await provider.unwrapDataKey(value.keyId, value.wrappedDek);
   if (plaintextKey.length !== 32) throw new Error("dob_key_invalid");
+  let date: string;
   try {
     const decipher = createDecipheriv(
       "aes-256-gcm",
@@ -141,17 +142,17 @@ export async function decryptDateOfBirth(
     );
     decipher.setAAD(envelopeAad(context));
     decipher.setAuthTag(Buffer.from(value.tag, "base64url"));
-    const date = Buffer.concat([
+    date = Buffer.concat([
       decipher.update(Buffer.from(value.ciphertext, "base64url")),
       decipher.final(),
     ]).toString("utf8");
-    if (!isValidDateOnly(date)) throw new Error("dob_plaintext_invalid");
-    return date;
   } catch {
     throw new Error("dob_decryption_failed");
   } finally {
     plaintextKey.fill(0);
   }
+  if (!isValidDateOnly(date)) throw new Error("dob_plaintext_invalid");
+  return date;
 }
 
 function envelopeAad(context: {

@@ -6,6 +6,7 @@ import {
   describeTechnicalDirectorPermissions,
   type TechnicalDirectorWorkspaceContext,
 } from "@/modules/td-workspace/presentation/workspace-capabilities";
+import { technicalDirectorCapabilityDestination } from "@/modules/td-workspace/presentation/workflow-routes";
 
 type Props = {
   readonly context: TechnicalDirectorWorkspaceContext;
@@ -67,8 +68,8 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
             Technical Admin · {context.parishName}
           </p>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-emerald-100/90">
-            You are signed in to your active parish Technical Admin appointment. This workspace
-            is separate from your personal CYON membership application.
+            You are signed in to your active parish Technical Admin appointment. This workspace is
+            separate from your personal CYON membership application.
           </p>
         </section>
 
@@ -145,9 +146,8 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
                 Applicant Portal
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                Your Technical Admin appointment does not alter or approve your personal
-                membership application. Open the Applicant Portal to view your separate application
-                status.
+                Your Technical Admin appointment does not alter or approve your personal membership
+                application. Open the Applicant Portal to view your separate application status.
               </p>
             </div>
             <div className="mt-6">
@@ -199,24 +199,31 @@ export function TechnicalDirectorWorkspace({ context, showReviewQueueLink = fals
                     <span className="text-xs font-bold uppercase tracking-wide text-emerald-900">
                       {capability.category}
                     </span>
-                    {capability.availability === "Available" ? (
-                      <Link
-                        href="/technical-director/governance"
-                        className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900"
-                      >
-                        Available · Open
-                      </Link>
-                    ) : (
-                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                        Server-controlled
-                      </span>
-                    )}
+                    <Link
+                      href={technicalDirectorCapabilityDestination(capability.code)}
+                      className={
+                        capability.availability === "Available"
+                          ? "rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900"
+                          : "rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                      }
+                    >
+                      {capability.availability === "Available"
+                        ? "Available · Open"
+                        : capability.availability === "Server-controlled"
+                          ? "Server-controlled · Review"
+                          : "Authorisation required · Review"}
+                    </Link>
                   </div>
                   <p className="mt-2 text-sm font-semibold text-slate-900">{capability.label}</p>
                   <p className="mt-1 text-xs leading-5 text-slate-600">{capability.description}</p>
                   <p className="mt-2 break-all font-mono text-[11px] text-slate-500">
                     {capability.code}
                   </p>
+                  {capability.additionalRequiredPermissions.length > 0 ? (
+                    <p className="mt-1 break-all text-[11px] text-amber-900">
+                      Also requires: {capability.additionalRequiredPermissions.join(", ")}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>

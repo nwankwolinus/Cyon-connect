@@ -133,4 +133,25 @@ describe("membership passport-photo upload route size boundary", () => {
     expect((await PUT(multipartRequest(file))).status).toBe(503);
     expect(mocks.upload).not.toHaveBeenCalled();
   });
+
+  it("returns a generic response for authorization and provider failures without leaking internals", async () => {
+    const file = new File([Buffer.from("synthetic")], "synthetic.jpg", { type: "image/jpeg" });
+    mocks.upload.mockRejectedValueOnce(
+      new Error("photo_draft_unavailable: private applicant detail"),
+    );
+    const denied = await PUT(multipartRequest(file));
+    expect(denied.status).toBe(503);
+    expect(await denied.json()).toEqual({
+      message: "Photograph storage is temporarily unavailable. Please retry shortly.",
+    });
+
+    mocks.upload.mockRejectedValueOnce(
+      new Error("Cloud file provider is not running; secret detail"),
+    );
+    const unavailable = await PUT(multipartRequest(file));
+    expect(unavailable.status).toBe(503);
+    expect(await unavailable.json()).toEqual({
+      message: "Photograph storage is temporarily unavailable. Please retry shortly.",
+    });
+  });
 });

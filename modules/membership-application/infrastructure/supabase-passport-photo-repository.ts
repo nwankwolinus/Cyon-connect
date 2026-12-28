@@ -12,6 +12,13 @@ function unavailable(): never {
   throw new Error("photo_unavailable");
 }
 
+export class PassportPhotoRegistrationFailure extends Error {
+  constructor(readonly commitState: "not_committed" | "unknown") {
+    super("photo_unavailable");
+    this.name = "PassportPhotoRegistrationFailure";
+  }
+}
+
 export function createSupabasePassportPhotoRepository() {
   return {
     async register(input: {
@@ -27,9 +34,15 @@ export function createSupabasePassportPhotoRepository() {
       readonly previousObjectPath: string | null;
       readonly draftUpdatedAt: string;
     }> {
-      const { data, error } = await createAdminSupabaseClient().rpc(
-        "register_membership_application_photo",
-        {
+      let client: ReturnType<typeof createAdminSupabaseClient>;
+      try {
+        client = createAdminSupabaseClient();
+      } catch {
+        throw new PassportPhotoRegistrationFailure("not_committed");
+      }
+      let result: Awaited<ReturnType<typeof client.rpc>>;
+      try {
+        result = await client.rpc("register_membership_application_photo", {
           p_applicant_auth_id: input.applicantAuthId,
           p_org_unit_id: input.parishId,
           p_draft_id: input.draftId,
@@ -37,15 +50,18 @@ export function createSupabasePassportPhotoRepository() {
           p_object_path: input.objectPath,
           p_byte_size: input.byteSize,
           p_correlation_id: input.correlationId,
-        },
-      );
+        });
+      } catch {
+        throw new PassportPhotoRegistrationFailure("unknown");
+      }
+      const { data, error } = result;
+      if (error) throw new PassportPhotoRegistrationFailure("not_committed");
       if (
-        error ||
         data?.photoId !== input.photoId ||
         typeof data.draftUpdatedAt !== "string" ||
         Number.isNaN(Date.parse(data.draftUpdatedAt))
       ) {
-        unavailable();
+        throw new PassportPhotoRegistrationFailure("unknown");
       }
       return {
         photoId: data.photoId,

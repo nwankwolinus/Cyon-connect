@@ -13,10 +13,16 @@ export async function GET(
   if (result.kind === "permitted") return NextResponse.json(result.value, { status: 200, headers });
   if (result.kind === "unauthenticated")
     return NextResponse.json({ message: "Sign in to continue." }, { status: 401, headers });
-  if (result.kind === "invalid")
-    return NextResponse.json({ message: "Application is unavailable." }, { status: 404, headers });
   if (result.kind === "denied")
-    return NextResponse.json({ message: "Application is unavailable." }, { status: 404, headers });
+    return NextResponse.json(
+      { message: "Your current parish appointment cannot read application details." },
+      { status: 403, headers },
+    );
+  if (result.kind === "invalid" || result.kind === "not_found")
+    return NextResponse.json(
+      { message: "No application is available in your parish review scope." },
+      { status: 404, headers },
+    );
   return NextResponse.json(
     { message: "Application is temporarily unavailable." },
     { status: 503, headers },

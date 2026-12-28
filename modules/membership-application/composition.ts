@@ -17,17 +17,29 @@ import { z } from "zod";
 import { createConsoleLogger } from "@/infrastructure/logging/console-logger";
 import { describeError } from "@/shared/logging/logger";
 import { encryptDateOfBirth } from "./infrastructure/dob-envelope";
+import { getDobKeyProvider } from "./infrastructure/dob-key-provider";
+import { getSubmissionIntegrityHmacKey } from "./infrastructure/submission-integrity-key-provider";
 import {
-  getDobKeyProvider,
-  getEligibilityAssertionHmacKey,
-} from "./infrastructure/dob-key-provider";
+  createDobSubmissionCommitment,
+  SUBMISSION_DIGEST_VERSION,
+} from "./infrastructure/submission-integrity";
 import {
   decideMembershipApplication as decideMembershipApplicationRepository,
+  readMembershipReviewEligibilityDisplay,
   type MembershipDecisionInput,
 } from "./infrastructure/supabase-membership-approval-repository";
+import { withdrawApplication } from "./infrastructure/supabase-withdrawal-repository";
+
+export async function withdrawMyMembershipApplication(reference: string, operationId: string) {
+  return withdrawApplication(reference, operationId);
+}
 
 export async function decideMembershipApplication(input: MembershipDecisionInput) {
   return decideMembershipApplicationRepository(input);
+}
+
+export async function getMembershipReviewEligibilityDisplay(applicationId: string) {
+  return readMembershipReviewEligibilityDisplay(applicationId);
 }
 
 const applicantApplicationLogger = createConsoleLogger({ module: "applicant-application" });
@@ -36,6 +48,7 @@ export type MembershipSubmissionOutcome =
   | { readonly kind: "submitted"; readonly result: SubmissionResult }
   | { readonly kind: "invalid" }
   | { readonly kind: "invalid_photo" }
+  | { readonly kind: "legacy_retry_unavailable" }
   | { readonly kind: "disabled" }
   | { readonly kind: "conflict" }
   | { readonly kind: "unavailable" };
@@ -43,6 +56,16 @@ export type MembershipSubmissionOutcome =
 /** Dedicated composition-boundary access to the server-only cleanup HMAC setting. */
 export function getMembershipPhotoCleanupSecret(): string | undefined {
   return getServerEnv().MEMBERSHIP_PHOTO_CLEANUP_HMAC_SECRET;
+}
+
+/** Dedicated composition-boundary access to the server-only account provisioning HMAC secret. */
+export function getMemberAccountProvisioningSecret(): string | undefined {
+  return getServerEnv().MEMBER_ACCOUNT_PROVISIONING_HMAC_SECRET;
+}
+
+/** Dedicated composition-boundary access to the explicit Supabase project ref override. */
+export function getConfiguredSupabaseProjectRef(): string | undefined {
+  return getServerEnv().CYON_SUPABASE_PROJECT_REF;
 }
 
 function submissionConfigIsEnabled(): boolean {
@@ -115,23 +138,31 @@ export async function submitMembershipApplication(input: {
   if (!z.string().uuid().safeParse(input.passportPhotoId).success) return { kind: "invalid_photo" };
 
   try {
+    // Submission crypto is independent from approval assertion signing.
+    const dobKeyProvider = getDobKeyProvider();
+    const submissionIntegrityKey = getSubmissionIntegrityHmacKey();
     const parish = await resolveOperationalParish();
     const passportPhotoVerified = await verifyApplicantPassportPhotoForSubmission({
       applicantAuthId: input.applicantAuthId,
       parishId: parish.id,
       photoId: input.passportPhotoId,
     });
-    const dob = await encryptDateOfBirth(parsed.data.dateOfBirth, getDobKeyProvider(), {
+    const dob = await encryptDateOfBirth(parsed.data.dateOfBirth, dobKeyProvider, {
       applicantAuthId: input.applicantAuthId,
       parishId: parish.id,
     });
     const payload = toPersistedApplicationPayload(parsed.data, input.verifiedEmail);
-    // A server-keyed commitment binds same-key retries to the original DOB without storing
-    // a reversible/plain DOB digest. The ciphertext is randomized but is persisted only once.
-    const dobCommitment = createHmac("sha256", getEligibilityAssertionHmacKey())
-      .update("cyon-dob-submission-commitment-v1:")
-      .update(parsed.data.dateOfBirth)
-      .digest("hex");
+    // A dedicated server-keyed commitment binds same-key retries to DOB without storing
+    // a reversible/plain DOB digest. Randomized ciphertext cannot provide stable retry identity.
+    let dobCommitment: string;
+    try {
+      dobCommitment = createDobSubmissionCommitment(
+        parsed.data.dateOfBirth,
+        submissionIntegrityKey,
+      );
+    } finally {
+      submissionIntegrityKey.fill(0);
+    }
     const requestDigest = canonicalize({
       payload,
       passportPhotoId: input.passportPhotoId,
@@ -155,6 +186,7 @@ export async function submitMembershipApplication(input: {
       guidanceConsentRequired: input.guidanceConsentRequired,
       dobEnvelope: dob.envelope,
       dobKeyVersion: dob.keyVersion,
+      digestVersion: SUBMISSION_DIGEST_VERSION,
     });
     return { kind: "submitted", result };
   } catch (error) {
@@ -164,6 +196,8 @@ export async function submitMembershipApplication(input: {
       return { kind: "conflict" };
     if (error instanceof Error && error.message === "idempotency_conflict")
       return { kind: "conflict" };
+    if (error instanceof Error && error.message === "legacy_submission_retry_unavailable")
+      return { kind: "legacy_retry_unavailable" };
     return { kind: "unavailable" };
   }
 }

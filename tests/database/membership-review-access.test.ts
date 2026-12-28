@@ -51,6 +51,20 @@ async function reviewer(
   return { ...person, appointmentId: appointment.rows[0]!.id };
 }
 
+async function technicalAdminReviewer() {
+  const authUserId = await seed.authUser(db);
+  const accountId = await seed.nonMemberExecutiveAccount(db, authUserId, "active");
+  const appointment = await db.query<{ id: string }>(
+    `insert into authorization_private.executive_appointments
+      (account_id, position_code, org_unit_id, appointment_reference,
+       assigned_by_auth_user_id, assigned_by_reference)
+     values ($1,'technical_director',$2,$3,$4,'authenticated-authorized-operation')
+     returning id`,
+    [accountId, parishId, `synthetic-technical-admin-${authUserId}`, authUserId],
+  );
+  return { authUserId, accountId, appointmentId: appointment.rows[0]!.id };
+}
+
 async function application(
   options: {
     owner?: string;
@@ -115,11 +129,27 @@ async function application(
         },
         occupation: { status: "employed", description: "synthetic role" },
         societies: ["synthetic society"],
-        emergencyContact: { name: "never leak" },
+        emergencyContact: {
+          fullName: "Synthetic Emergency Contact",
+          relationship: "Guardian",
+          primaryPhone: "+10000000001",
+          alternativePhone: null,
+          purposeAcknowledged: true,
+        },
+        school: "Synthetic School",
       }),
     ],
   );
   return inserted.rows[0]!;
+}
+
+async function supplement(authUserId: string, reference: string) {
+  return as(db, "service_role", null, () =>
+    db.query<{ read_membership_application_review_supplement: Record<string, unknown> }>(
+      "select public.read_membership_application_review_supplement($1,$2)",
+      [reference, authUserId],
+    ),
+  );
 }
 
 async function queue(authUserId: string, args: unknown[] = [null, null, null, null, 26]) {
@@ -136,6 +166,19 @@ async function detail(authUserId: string, reference: string) {
     db.query<{ get_membership_application_review_detail: Record<string, unknown> | null }>(
       "select public.get_membership_application_review_detail($1)",
       [reference],
+    ),
+  );
+}
+
+async function resolveDecisionTarget(
+  authUserId: string,
+  reference: string,
+  decision: "approved" | "rejected",
+) {
+  return as(db, "service_role", null, () =>
+    db.query<{ resolve_membership_application_decision_target: string }>(
+      "select public.resolve_membership_application_decision_target($1,$2,$3)",
+      [reference, decision, authUserId],
     ),
   );
 }
@@ -284,6 +327,53 @@ describe("membership review queue and protected detail", () => {
     expect(draft.public_reference).not.toBe(visible.public_reference);
   });
 
+  it("authorizes non-member Technical Admin decisions only within its explicit parish grants", async () => {
+    const technicalAdmin = await technicalAdminReviewer();
+    const secretary = await reviewer("secretary", [
+      "membership_application.queue.read",
+      "membership_application.details.read",
+      "membership_application.approve",
+      "membership_application.reject",
+    ]);
+    const president = await reviewer("president", [
+      "membership_application.queue.read",
+      "membership_application.details.read",
+      "membership_application.approve",
+      "membership_application.reject",
+    ]);
+    const app = await application();
+
+    await expect(
+      resolveDecisionTarget(technicalAdmin.authUserId, app.public_reference, "approved"),
+    ).resolves.toMatchObject({ rows: [{ resolve_membership_application_decision_target: app.id }] });
+    await expect(
+      resolveDecisionTarget(secretary.authUserId, app.public_reference, "approved"),
+    ).resolves.toMatchObject({ rows: [{ resolve_membership_application_decision_target: app.id }] });
+    await expect(
+      resolveDecisionTarget(president.authUserId, app.public_reference, "rejected"),
+    ).resolves.toMatchObject({ rows: [{ resolve_membership_application_decision_target: app.id }] });
+    const eligibilityPreflight = await as(db, "authenticated", technicalAdmin.authUserId, () =>
+      db.query<{ preflight_membership_application_approval: boolean }>(
+        "select public.preflight_membership_application_approval($1)",
+        [app.id],
+      ),
+    );
+    expect(eligibilityPreflight.rows[0]!.preflight_membership_application_approval).toBe(true);
+    const eligibilityMaterialCount = await as(db, "service_role", null, () =>
+      db.query<{ count: number }>(
+        "select count(*)::int count from public.read_application_eligibility_material($1,$2)",
+        [app.id, technicalAdmin.authUserId],
+      ),
+    );
+    expect(eligibilityMaterialCount.rows[0]!.count).toBe(1);
+
+    const anotherParish = await seed.orgUnit(db, "parish", "Decision Isolation Parish");
+    const outside = await application({ parish: anotherParish });
+    await expect(
+      resolveDecisionTarget(technicalAdmin.authUserId, outside.public_reference, "approved"),
+    ).rejects.toThrow("application_decision_denied");
+  });
+
   it("limits metadata-only review audit reads to the approved audit permission", async () => {
     const president = await reviewer("president", [
       "membership_application.queue.read",
@@ -360,6 +450,93 @@ describe("membership review queue and protected detail", () => {
       (await detail(secretary.authUserId, app.public_reference)).rows[0]!
         .get_membership_application_review_detail,
     ).toMatchObject({ consentGate: null });
+  });
+
+  it("limits safeguarding and consent evidence to their separate parish permissions and audits access", async () => {
+    const secretary = await reviewer("secretary", [
+      "membership_application.queue.read",
+      "membership_application.details.read",
+      "membership_application.guidance_consent.verify",
+      "membership_application.guidance_consent.evidence.read",
+    ]);
+    const president = await reviewer("president", [
+      "membership_application.queue.read",
+      "membership_application.details.read",
+      "membership_application.safeguarding.read",
+      "membership_application.guidance_consent.evidence.read",
+    ]);
+    const pro = await reviewer("pro");
+    const app = await application({ consentRequired: true });
+    await as(db, "authenticated", secretary.authUserId, () =>
+      db.query(
+        `select * from public.verify_application_guidance_consent(
+           $1,'verified','synthetic-evidence-reference',$2
+         )`,
+        [app.id, "d1000000-0000-4000-8000-000000000003"],
+      ),
+    );
+
+    const restricted = (
+      await supplement(pro.authUserId, app.public_reference)
+    ).rows[0]!.read_membership_application_review_supplement;
+    expect(restricted).toMatchObject({
+      emergencyContact: null,
+      school: null,
+      safeguardingAvailable: false,
+      consentStatus: null,
+      consentEvidence: null,
+    });
+
+    const consentOnly = (
+      await supplement(secretary.authUserId, app.public_reference)
+    ).rows[0]!.read_membership_application_review_supplement;
+    expect(consentOnly).toMatchObject({
+      emergencyContact: null,
+      school: null,
+      safeguardingAvailable: false,
+      consentStatus: "verified",
+      consentEvidence: [
+        {
+          decision: "verified",
+          evidenceReference: "synthetic-evidence-reference",
+        },
+      ],
+    });
+
+    const authorized = (
+      await supplement(president.authUserId, app.public_reference)
+    ).rows[0]!.read_membership_application_review_supplement;
+    expect(authorized).toMatchObject({
+      school: "Synthetic School",
+      safeguardingAvailable: true,
+      consentStatus: "verified",
+      consentEvidence: [
+        {
+          decision: "verified",
+          evidenceReference: "synthetic-evidence-reference",
+        },
+      ],
+    });
+    const accessAudits = await db.query<{ action_code: string; scope_id: string }>(
+      `select action_code, scope_id from authorization_private.authorization_audit
+       where resource_id=$1 and action_code in (
+         'membership_application.safeguarding.read',
+         'membership_application.guidance_consent.evidence.read'
+       ) order by action_code`,
+      [app.id],
+    );
+    expect(accessAudits.rows.map((row) => row.action_code)).toEqual([
+      "membership_application.guidance_consent.evidence.read",
+      "membership_application.guidance_consent.evidence.read",
+      "membership_application.safeguarding.read",
+    ]);
+    expect(accessAudits.rows.every((row) => row.scope_id === parishId)).toBe(true);
+
+    const anotherParish = await seed.orgUnit(db, "parish", "Supplement Isolation Parish");
+    const outside = await application({ parish: anotherParish });
+    await expect(supplement(president.authUserId, outside.public_reference)).rejects.toThrow(
+      "review_target_denied",
+    );
   });
 
   it("enforces filters, bounded limits and keyset pagination", async () => {

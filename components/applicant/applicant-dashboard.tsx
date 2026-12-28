@@ -4,6 +4,7 @@ import { ApplicantSignOutButton } from "@/modules/applicant-auth/presentation/si
 import { ApplicantFooter } from "@/components/applicant/applicant-footer";
 import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
 import type { ApplicantApplicationOverview } from "@/modules/membership-application/domain/draft";
+import { WithdrawApplicationAction } from "@/components/applicant/withdraw-application-action";
 
 const statusText: Record<string, string> = {
   submitted: "Received. The application has not yet been reviewed.",
@@ -13,13 +14,14 @@ const statusText: Record<string, string> = {
   approved:
     "Your membership application was approved. Membership approval is separate from access to a CYON Connect account.",
   rejected:
-    "This application was not approved. Its history is retained; a new application can be started if appropriate.",
+    "Your membership application has been reviewed and was not approved. You may submit a new application using the registration process below.",
   withdrawn: "This application was withdrawn.",
   closed: "This application is closed.",
 };
 
 type ApplicantDashboardProps = {
   readonly overview: ApplicantApplicationOverview | null;
+  readonly applicantId?: string;
   readonly serviceUnavailable?: boolean;
   readonly submissionEnabled?: boolean;
   readonly showReviewQueueLink?: boolean;
@@ -28,6 +30,7 @@ type ApplicantDashboardProps = {
 
 export function ApplicantDashboard({
   overview,
+  applicantId,
   serviceUnavailable = false,
   submissionEnabled = false,
   showReviewQueueLink = false,
@@ -92,7 +95,12 @@ export function ApplicantDashboard({
             </div>
           ) : overview?.application ? (
             <div className="mt-6 rounded-xl border border-slate-200 p-5">
-              <h2 className="font-semibold text-slate-900">Application status</h2>
+              <h2 className="font-semibold text-slate-900">
+                Application status:{" "}
+                {overview.application.status === "rejected"
+                  ? "Rejected"
+                  : overview.application.status.replaceAll("_", " ")}
+              </h2>
               <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-slate-500">Status</dt>
@@ -130,6 +138,16 @@ export function ApplicantDashboard({
                   decision.
                 </p>
               )}
+              {submissionEnabled &&
+                applicantId &&
+                overview.application.reference &&
+                ["submitted", "under_review"].includes(overview.application.status) && (
+                  <WithdrawApplicationAction
+                    key={`${applicantId}:${overview.application.reference}`}
+                    reference={overview.application.reference}
+                    applicantId={applicantId}
+                  />
+                )}
             </div>
           ) : overview?.draft ? (
             <div className="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-5">
@@ -192,8 +210,8 @@ export function ApplicantDashboard({
             overview?.application?.status === "rejected" &&
             !overview.draft && (
               <div className="mt-5">
-                <Link href="/applicant/form" className={secondaryLinkClass}>
-                  Start a new application
+                <Link href="/applicant/form" className={primaryLinkClass}>
+                  Register Again
                 </Link>
               </div>
             )}

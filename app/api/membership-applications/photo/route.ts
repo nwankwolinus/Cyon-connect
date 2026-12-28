@@ -80,7 +80,10 @@ export async function PUT(request: Request): Promise<Response> {
         400,
       );
     }
-    return json({ message: "The photograph could not be saved. Please retry." }, 503);
+    return json(
+      { message: "Photograph storage is temporarily unavailable. Please retry shortly." },
+      503,
+    );
   }
 }
 

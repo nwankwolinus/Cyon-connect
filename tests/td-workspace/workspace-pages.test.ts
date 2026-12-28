@@ -31,6 +31,7 @@ import PostLoginPage from "@/app/auth/continue/page";
 import TechnicalDirectorWorkspacePage from "@/app/technical-director/page";
 import { TechnicalDirectorWorkspace } from "@/components/technical-director/technical-director-workspace";
 import type { TechnicalDirectorWorkspaceContext } from "@/modules/td-workspace/application/workspace-access";
+import { technicalDirectorCapabilityDestination } from "@/modules/td-workspace/presentation/workflow-routes";
 import { TD_PERMISSION_CEILING } from "@/shared/technical-director-permissions";
 
 const context: TechnicalDirectorWorkspaceContext = {
@@ -127,7 +128,10 @@ describe("Technical Admin workspace routing and access", () => {
     );
     expect(partialMarkup).toContain("executive.role.assign");
     expect(partialMarkup).toContain("membership_review_security_audit.read");
-    expect(partialMarkup).toContain('href="/technical-director/governance"');
+    expect(partialMarkup).toContain('href="/technical-director/governance/assign-executive-role"');
+    expect(partialMarkup).toContain(
+      'href="/technical-director/governance/membership-review-security-audit"',
+    );
     expect(partialMarkup).not.toContain("executive.contingency.activate");
     expect(partialMarkup).not.toContain('href="/membership-review"');
 
@@ -140,5 +144,55 @@ describe("Technical Admin workspace routing and access", () => {
       }),
     );
     expect(emptyMarkup).toContain("No active Technical Admin permission grants");
+  });
+
+  it("routes every capability card to its own workflow or action destination", () => {
+    const markup = renderToStaticMarkup(createElement(TechnicalDirectorWorkspace, { context }));
+    const destinations = TD_PERMISSION_CEILING.map((code) =>
+      technicalDirectorCapabilityDestination(code),
+    );
+    expect(new Set(destinations).size).toBe(TD_PERMISSION_CEILING.length);
+    for (const destination of destinations) {
+      expect(markup).toContain(`href="${destination.replaceAll("&", "&amp;")}"`);
+    }
+
+    expect(technicalDirectorCapabilityDestination("executive.contingency.activate")).toBe(
+      "/technical-director/governance/contingency",
+    );
+    expect(technicalDirectorCapabilityDestination("executive.permission.grant")).toBe(
+      "/technical-director/governance/grant-executive-permission",
+    );
+    expect(technicalDirectorCapabilityDestination("executive.permission.revoke")).toBe(
+      "/technical-director/governance/revoke-executive-permission",
+    );
+    expect(technicalDirectorCapabilityDestination("executive.role.assign")).toBe(
+      "/technical-director/governance/assign-executive-role",
+    );
+    expect(technicalDirectorCapabilityDestination("executive.role.revoke")).toBe(
+      "/technical-director/governance/revoke-executive-role",
+    );
+    expect(technicalDirectorCapabilityDestination("membership_application.queue.read")).toBe(
+      "/membership-review?workflow=queue&from=technical-admin",
+    );
+    expect(technicalDirectorCapabilityDestination("membership_application.reject")).toBe(
+      "/membership-review?workflow=reject&from=technical-admin",
+    );
+  });
+
+  it("does not label a membership decision workflow available when its review prerequisites are absent", () => {
+    const markup = renderToStaticMarkup(
+      createElement(TechnicalDirectorWorkspace, {
+        context: {
+          ...context,
+          permissionCodes: ["membership_application.reject"],
+        },
+      }),
+    );
+
+    expect(markup).toContain("Authorisation required · Review");
+    expect(markup).toContain(
+      "Also requires: membership_application.queue.read, membership_application.details.read",
+    );
+    expect(markup).not.toContain("Available · Open");
   });
 });

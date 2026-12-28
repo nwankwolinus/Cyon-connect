@@ -1,16 +1,42 @@
 import Link from "next/link";
 import { getMembershipReviewQueue } from "@/modules/membership-review/composition";
-import { ReviewQueue } from "@/modules/membership-review/presentation/review-queue";
+import {
+  ReviewQueue,
+  type ReviewQueueWorkflow,
+} from "@/modules/membership-review/presentation/review-queue";
 
 export const dynamic = "force-dynamic";
 
-export default async function MembershipReviewQueuePage() {
+function parseWorkflow(value: string | undefined): ReviewQueueWorkflow {
+  switch (value) {
+    case "details":
+    case "approve":
+    case "reject":
+    case "queue":
+      return value;
+    default:
+      return "queue";
+  }
+}
+
+export default async function MembershipReviewQueuePage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ readonly workflow?: string; readonly from?: string }>;
+}) {
+  const params = await searchParams;
+  const workflow = parseWorkflow(params.workflow);
+  const fromTechnicalAdmin = params.from === "technical-admin";
   const result = await getMembershipReviewQueue({ limit: 25 });
   if (result.kind === "permitted") {
     return (
       <main className="min-h-screen bg-[#f7f8f4] px-4 py-8 sm:px-8">
         <div className="mx-auto max-w-5xl">
-          <ReviewQueue initialPage={result.value} />
+          <ReviewQueue
+            initialPage={result.value}
+            workflow={workflow}
+            fromTechnicalAdmin={fromTechnicalAdmin}
+          />
         </div>
       </main>
     );

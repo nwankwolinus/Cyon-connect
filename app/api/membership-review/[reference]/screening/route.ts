@@ -39,7 +39,10 @@ export async function POST(
   if (result.kind === "invalid")
     return NextResponse.json({ message: "Invalid screening request." }, { status: 400, headers });
   if (result.kind === "denied")
-    return NextResponse.json({ message: "Application is unavailable." }, { status: 404, headers });
+    return NextResponse.json(
+      { message: "Your current parish appointment cannot screen this application." },
+      { status: 403, headers },
+    );
   if (result.kind === "conflict")
     return NextResponse.json(
       { message: "The application changed. Refresh and review it again." },

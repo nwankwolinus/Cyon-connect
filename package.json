@@ -25,6 +25,7 @@
     "database:reset": "tsx scripts/database/run.ts reset",
     "database:seed": "tsx scripts/database/run.ts seed",
     "secrets:scan": "tsx scripts/security/scan-secrets.ts",
+    "crypto:validate": "node --env-file=.env.local --conditions=react-server --import tsx scripts/security/validate-development-crypto-config.ts",
     "security:bundle-scan": "tsx scripts/security/scan-client-bundle.ts"
   },
   "dependencies": {
@@ -42,12 +43,15 @@
     "@electric-sql/pglite": "^0.5.8",
     "@eslint/eslintrc": "^3.3.0",
     "@tailwindcss/postcss": "^4.1.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "dependency-cruiser": "^18.5.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "^15.5.0",
+    "jsdom": "^29.1.1",
     "prettier": "^3.3.0",
     "supabase": "^2.120.0",
     "tailwindcss": "^4.1.0",
