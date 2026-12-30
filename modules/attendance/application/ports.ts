@@ -14,6 +14,7 @@ import type {
   IssuedQrToken,
   ManualMarkInput,
   ManualMarkReceipt,
+  MemberAvailableAttendanceSession,
   MemberAttendanceHistoryItem,
   QrCheckInInput,
   QrCheckInReceipt,
@@ -21,6 +22,8 @@ import type {
   TransitionSessionResult,
   TransitionSessionStatusInput,
 } from "@/modules/attendance/domain/contracts";
+
+export { parseAttendanceQrPayload } from "@/modules/attendance/domain/qr-payload";
 
 export type {
   AttendanceActorCapabilities,
@@ -38,6 +41,7 @@ export type {
   IssuedQrToken,
   ManualMarkInput,
   ManualMarkReceipt,
+  MemberAvailableAttendanceSession,
   MemberAttendanceHistoryItem,
   QrCheckInInput,
   QrCheckInReceipt,
@@ -53,6 +57,7 @@ export type AttendanceRepositoryErrorKind =
   | "invalid"
   | "session_unavailable"
   | "qr_invalid_or_expired"
+  | "location_attestation_unavailable"
   | "conflict"
   | "unavailable";
 
@@ -80,13 +85,14 @@ export interface AttendanceRepository {
   listMyAttendanceHistory(
     limit: number,
   ): Promise<RepositoryResult<readonly MemberAttendanceHistoryItem[]>>;
+  listMyAvailableAttendanceSessions(
+    limit: number,
+  ): Promise<RepositoryResult<readonly MemberAvailableAttendanceSession[]>>;
   listParishSessions(filter: {
     readonly status?: AttendanceSessionStatus | null;
     readonly limit: number;
   }): Promise<RepositoryResult<readonly AttendanceSessionSummary[]>>;
-  getSessionReport(
-    sessionReference: string,
-  ): Promise<RepositoryResult<AttendanceSessionReport>>;
+  getSessionReport(sessionReference: string): Promise<RepositoryResult<AttendanceSessionReport>>;
   getRecordHistory(
     sessionReference: string,
     targetMemberId?: string | null,

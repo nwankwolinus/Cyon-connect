@@ -3,6 +3,10 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/infrastructure/supabase/server";
 import { TD_PERMISSION_CEILING } from "@/shared/technical-director-permissions";
+import {
+  EXECUTIVE_PERMISSION_CODES,
+  EXECUTIVE_POSITION_CODES,
+} from "@/modules/identity/domain/contracts";
 import type {
   ExecutiveAuthorityLookup,
   ExecutiveAuthorityReader,
@@ -27,23 +31,85 @@ const tdContextProjection = z
   })
   .strict();
 
+const memberContextRows = z.array(
+  z
+    .object({
+      account_id: z.string().uuid(),
+      account_type: z.literal("member"),
+      account_status: z.literal("active"),
+      member_id: z.string().uuid(),
+      appointment_id: z.string().uuid(),
+      position_code: z.enum(EXECUTIVE_POSITION_CODES),
+      parish_id: z.string().uuid(),
+      parish_name: z.string().min(1),
+      permission_codes: z.array(z.enum(EXECUTIVE_PERMISSION_CODES)),
+      has_unapproved_live_permissions: z.boolean(),
+    })
+    .strict(),
+);
+
 /**
- * Resolves executive authority strictly through established caller-authenticated database RPCs.
- * Never bypasses RLS, never queries private authorization tables directly, and never infers
- * member executive appointments where no caller-scoped DB introspection RPC exists.
+ * Resolves member and non-member executive authority strictly through caller-authenticated RPCs.
+ * Never bypasses RLS or queries private authorization tables directly.
  */
 export function createSupabaseExecutiveAuthorityReader(
   getClient: ServerClientFactory = createServerSupabaseClient,
 ): ExecutiveAuthorityReader {
   return {
-    async findExecutiveAuthorityForAccount({ account }): Promise<ExecutiveAuthorityLookup> {
-      if (account.accountStatus !== "active") {
+    async findExecutiveAuthorityForAccount({
+      account,
+      authUserId,
+    }): Promise<ExecutiveAuthorityLookup> {
+      if (account.authUserId !== authUserId || account.accountStatus !== "active") {
         return { kind: "none" };
       }
 
-      if (account.accountType !== "non_member_executive") {
-        // Member executive permissions are enforced per operation by dedicated DB RPCs; no
-        // general caller-scoped appointment projection RPC exists in the current schema.
+      if (account.accountType === "member") {
+        try {
+          const client: SupabaseClient = await getClient();
+          const { data, error } = await client.rpc(
+            "get_current_member_executive_authority_context",
+          );
+          if (error) return { kind: "unavailable" };
+          if (data === null) return { kind: "none" };
+
+          const parsed = memberContextRows.safeParse(data);
+          if (!parsed.success) return { kind: "unavailable" };
+          if (parsed.data.length === 0) return { kind: "none" };
+          if (
+            parsed.data.some(
+              (row) =>
+                row.account_id !== account.id ||
+                row.member_id !== account.memberId ||
+                row.account_type !== account.accountType ||
+                row.account_status !== account.accountStatus,
+            )
+          ) {
+            return { kind: "unavailable" };
+          }
+
+          const appointments = parsed.data.map((row) => ({
+            appointmentId: row.appointment_id,
+            positionCode: row.position_code,
+            scope: { id: row.parish_id, type: "parish" as const },
+            active: true,
+            permissions: Array.from(new Set(row.permission_codes)).sort(),
+          }));
+          return {
+            kind: "resolved",
+            authority: {
+              appointments,
+              hasUnapprovedPermissions: parsed.data.some(
+                (row) => row.has_unapproved_live_permissions,
+              ),
+            },
+          };
+        } catch {
+          return { kind: "unavailable" };
+        }
+      }
+
+      if (account.memberId !== null) {
         return { kind: "none" };
       }
 

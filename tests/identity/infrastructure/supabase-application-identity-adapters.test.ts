@@ -156,6 +156,72 @@ describe("Supabase application identity reader", () => {
 });
 
 describe("Supabase executive authority reader", () => {
+  it("resolves member-linked President authority from the caller-scoped effective-grants RPC", async () => {
+    const { getClient, rpc } = createClient({
+      rpcData: [
+        {
+          account_id: accountId,
+          account_type: "member",
+          account_status: "active",
+          member_id: memberId,
+          appointment_id: appointmentId,
+          position_code: "president",
+          parish_id: parishId,
+          parish_name: "SS Joachim and Anne Catholic Church, Ijegun",
+          permission_codes: ["attendance.manage"],
+          has_unapproved_live_permissions: false,
+        },
+      ],
+    });
+    const reader = createSupabaseExecutiveAuthorityReader(getClient);
+
+    await expect(
+      reader.findExecutiveAuthorityForAccount({
+        authUserId,
+        account: {
+          id: accountId,
+          authUserId,
+          accountType: "member",
+          memberId,
+          accountStatus: "active",
+        },
+      }),
+    ).resolves.toEqual({
+      kind: "resolved",
+      authority: {
+        appointments: [
+          {
+            appointmentId,
+            positionCode: "president",
+            scope: { id: parishId, type: "parish" },
+            active: true,
+            permissions: ["attendance.manage"],
+          },
+        ],
+        hasUnapprovedPermissions: false,
+      },
+    });
+    expect(rpc).toHaveBeenCalledWith("get_current_member_executive_authority_context");
+  });
+
+  it("returns no member executive authority when the caller-scoped RPC finds no active appointment or grant", async () => {
+    const { getClient, rpc } = createClient({ rpcData: [] });
+    const reader = createSupabaseExecutiveAuthorityReader(getClient);
+    await expect(
+      reader.findExecutiveAuthorityForAccount({
+        authUserId,
+        account: {
+          id: accountId,
+          authUserId,
+          accountType: "member",
+          memberId,
+          accountStatus: "active",
+        },
+      }),
+    ).resolves.toEqual({ kind: "none" });
+    expect(rpc).toHaveBeenCalledWith("get_current_member_executive_authority_context");
+  });
+
   it("resolves Technical Admin authority for active non_member_executive via established RPC", async () => {
     const { getClient, rpc } = createClient({
       rpcData: {

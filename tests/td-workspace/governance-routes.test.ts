@@ -95,7 +95,7 @@ describe("Technical Admin governance routes", () => {
     const assign = await postRole(
       request("/api/technical-director/governance/roles", "POST", {
         accountId,
-        positionCode: "secretary",
+        positionCode: "vice_president",
         appointmentReference: "approved-appointment",
       }),
     );
@@ -125,6 +125,23 @@ describe("Technical Admin governance routes", () => {
         )
       ).status,
     ).toBe(201);
+
+    mocks.services.grantPermission.mockResolvedValueOnce({ kind: "permitted", value: "grant-id" });
+    const attendanceGrant = await postPermission(
+      request("/api/technical-director/governance/permissions", "POST", {
+        accountId,
+        permissionCode: "attendance.manage",
+        grantReference: "approved-attendance-grant",
+      }),
+    );
+    expect(attendanceGrant.status).toBe(201);
+    expect(mocks.services.grantPermission).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        accountId,
+        permissionCode: "attendance.manage",
+        grantReference: "approved-attendance-grant",
+      }),
+    );
 
     mocks.services.revokePermission.mockResolvedValueOnce({ kind: "permitted", value: undefined });
     expect(

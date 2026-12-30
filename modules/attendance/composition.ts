@@ -4,6 +4,7 @@ import { createSupabaseAttendanceFailureAuditLogger } from "./infrastructure/sup
 import { createSupabaseAttendanceCaller } from "./infrastructure/supabase-attendance-caller";
 import { createSupabaseAttendanceRepository } from "./infrastructure/supabase-attendance-repository";
 
+export { hasExecutiveAttendanceAccess } from "./domain/attendance-access";
 export type {
   AttendanceActorCapabilities,
   AttendanceRecordHistoryEntry,

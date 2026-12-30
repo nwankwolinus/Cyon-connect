@@ -11,6 +11,7 @@ const mermaid = /```mermaid\n([\s\S]*?)```/.exec(md)![1]!;
 const TABLES = [
   "attendance_sessions",
   "attendance_session_history",
+  "attendance_location_attestation_attempts",
   "attendance_qr_tokens",
   "attendance_session_roster_snapshots",
   "attendance_records",
@@ -82,7 +83,9 @@ describe("Attendance ERD matches the implemented database", () => {
       for (const c of cols.rows) {
         actual[c.column_name] = {
           type: c.data_type,
-          keys: [...new Set(flags.rows.filter((f) => f.col === c.column_name).map((f) => f.kind))].sort(),
+          keys: [
+            ...new Set(flags.rows.filter((f) => f.col === c.column_name).map((f) => f.kind)),
+          ].sort(),
         };
       }
       const documented = Object.fromEntries(

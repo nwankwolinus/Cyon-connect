@@ -34,7 +34,10 @@ export function mapAttendanceOutcomeToResponse<T>(
       );
     case "invalid":
       return NextResponse.json(
-        { message: "Attendance request payload is invalid." },
+        {
+          message: outcome.errors?.[0]?.message ?? "Attendance request payload is invalid.",
+          ...(outcome.errors ? { errors: outcome.errors } : {}),
+        },
         { status: 400, headers: attendanceResponseHeaders },
       );
     case "session_unavailable":
@@ -45,6 +48,15 @@ export function mapAttendanceOutcomeToResponse<T>(
     case "qr_invalid_or_expired":
       return NextResponse.json(
         { message: "QR code is invalid, revoked, or expired for this session." },
+        { status: 422, headers: attendanceResponseHeaders },
+      );
+    case "location_attestation_unavailable":
+      return NextResponse.json(
+        {
+          code: "location_attestation_unavailable",
+          message:
+            "QR check-in is disabled for this session because trusted location attestation is unavailable. Ask an authorised attendance executive to record your attendance manually.",
+        },
         { status: 422, headers: attendanceResponseHeaders },
       );
     case "conflict":

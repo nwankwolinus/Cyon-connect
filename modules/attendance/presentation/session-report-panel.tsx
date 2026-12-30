@@ -178,10 +178,11 @@ export function SessionReportAndMarkingPanel({
               <label className="block text-sm font-medium text-slate-700">Reason</label>
               <input
                 type="text"
+                required
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                placeholder="Required for Excused, Reconciliation, and Corrections"
+                placeholder="Required for manual marks, reconciliation, and corrections"
               />
             </div>
             <div>

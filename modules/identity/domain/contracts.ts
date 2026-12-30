@@ -30,6 +30,7 @@ export const EXECUTIVE_POSITION_CODES = [
   "technical_director",
   "parish_priest",
   "president",
+  "vice_president",
   "secretary",
   "pro",
   "financial_secretary",
@@ -59,6 +60,7 @@ export const EXECUTIVE_PERMISSION_CODES = [
   "membership_application.guidance_consent.status.read",
   "membership_application.safeguarding.read",
   "membership_review_security_audit.read",
+  "attendance.manage",
 ] as const;
 export type ExecutivePermissionCode = (typeof EXECUTIVE_PERMISSION_CODES)[number];
 
@@ -102,8 +104,7 @@ export interface NonMemberExecutiveAccountReference {
 
 /** Discriminated application account reference preserving member vs non-member separation. */
 export type ApplicationAccountReference =
-  | MemberApplicationAccountReference
-  | NonMemberExecutiveAccountReference;
+  MemberApplicationAccountReference | NonMemberExecutiveAccountReference;
 
 /** Parish-scoped executive appointment and its live permission grants (from authorization boundary). */
 export interface ExecutiveAppointmentAuthority {

@@ -42,6 +42,8 @@ describe("attendance presentation components", () => {
       }),
     );
     expect(html).toContain("QR Session Check-In");
+    expect(html).toContain("Start camera");
+    expect(html).toContain("Manual check-in fallback");
     expect(html).toContain("November General Meeting");
     expect(html).toContain("absent (derived)");
     expect(html).not.toContain("Executive Attendance Workspace");

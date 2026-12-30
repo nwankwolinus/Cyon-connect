@@ -26,7 +26,11 @@ function makeDeps(authUserId: string | null = "auth-user-1") {
     })),
     createSession: vi.fn(async () => ({
       ok: true as const,
-      value: { sessionReference: sessionRef, status: "draft" as const, createdAt: "2026-12-04T00:00:00Z" },
+      value: {
+        sessionReference: sessionRef,
+        status: "draft" as const,
+        createdAt: "2026-12-04T00:00:00Z",
+      },
     })),
     transitionSessionStatus: vi.fn(async () => ({
       ok: true as const,
@@ -81,6 +85,7 @@ function makeDeps(authUserId: string | null = "auth-user-1") {
       },
     })),
     listMyAttendanceHistory: vi.fn(async () => ({ ok: true as const, value: [] })),
+    listMyAvailableAttendanceSessions: vi.fn(async () => ({ ok: true as const, value: [] })),
     listParishSessions: vi.fn(async () => ({ ok: true as const, value: [] })),
     getSessionReport: vi.fn(async () => ({
       ok: false as const,
@@ -119,6 +124,58 @@ describe("attendance application services", () => {
       actionCode: "attendance.qr.checkin",
       failureCategory: "unauthenticated",
     });
+  });
+
+  it("validates and forwards a complete create-session payload to the repository", async () => {
+    const { services, repository } = makeDeps("auth-user-1");
+    const input = {
+      meetingTitle: "December Monthly General Meeting",
+      meetingCategory: "monthly_general_meeting",
+      meetingReference: null,
+      scheduledStartsAt: "2026-12-13T14:00:00.000Z",
+      scheduledEndsAt: "2026-12-13T16:00:00.000Z",
+      windowOpensAt: "2026-12-13T13:45:00.000Z",
+      lateAfterAt: "2026-12-13T14:15:00.000Z",
+      windowClosesAt: "2026-12-13T16:15:00.000Z",
+      paperFallbackEnabled: true,
+      locationVerificationRequired: true,
+    };
+
+    await expect(services.createSession(input)).resolves.toMatchObject({
+      kind: "permitted",
+      value: { sessionReference: sessionRef, status: "draft" },
+    });
+    expect(repository.createSession).toHaveBeenCalledWith(input);
+  });
+
+  it("returns field-specific create-session validation errors and records invalid input", async () => {
+    const { services, repository, failureAudit } = makeDeps("auth-user-1");
+    const result = await services.createSession({
+      meetingTitle: "December Meeting",
+      meetingCategory: "monthly_general_meeting",
+      scheduledStartsAt: "2026-12-13T14:00:00.000Z",
+      scheduledEndsAt: "2026-12-13T16:00:00.000Z",
+      windowOpensAt: "2026-12-13T15:00:00.000Z",
+      lateAfterAt: "2026-12-13T14:15:00.000Z",
+      windowClosesAt: "2026-12-13T16:15:00.000Z",
+    });
+
+    expect(result).toEqual({
+      kind: "invalid",
+      errors: [
+        {
+          field: "lateAfterAt",
+          message: "Late After must be at or after Window Opens.",
+        },
+      ],
+    });
+    expect(repository.createSession).not.toHaveBeenCalled();
+    expect(failureAudit.recordFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionCode: "attendance.session.create",
+        failureCategory: "invalid_input",
+      }),
+    );
   });
 
   it("rejects malformed payloads before invoking repository and records invalid_input telemetry", async () => {

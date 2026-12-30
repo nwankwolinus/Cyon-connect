@@ -38,14 +38,7 @@ export type AttendanceSourceKind = (typeof ATTENDANCE_SOURCE_KINDS)[number];
 export const MANUAL_SOURCE_KINDS = ["manual_executive", "paper_reconciliation"] as const;
 export type ManualSourceKind = (typeof MANUAL_SOURCE_KINDS)[number];
 
-export const ATTENDANCE_PERMISSION_CODES = [
-  "attendance.session.create",
-  "attendance.session.read",
-  "attendance.qr.manage",
-  "attendance.record.manual_mark",
-  "attendance.record.correct",
-  "attendance.report.read",
-] as const;
+export const ATTENDANCE_PERMISSION_CODES = ["attendance.manage"] as const;
 export type AttendancePermissionCode = (typeof ATTENDANCE_PERMISSION_CODES)[number];
 
 export const ATTENDANCE_ACTION_CODES = [
@@ -75,21 +68,65 @@ export const ATTENDANCE_FAILURE_CATEGORIES = [
 ] as const;
 export type AttendanceFailureCategory = (typeof ATTENDANCE_FAILURE_CATEGORIES)[number];
 
-const isoTimestamp = z.string().datetime({ offset: true });
 const uuid = z.string().uuid();
 
-export const createSessionInputSchema = z
+function sessionTimestamp(label: string) {
+  return z
+    .string({
+      required_error: `${label} is required.`,
+      invalid_type_error: `${label} must be a valid date and time.`,
+    })
+    .datetime({ offset: true, message: `${label} must be a valid date and time.` });
+}
+
+const createSessionInputBaseSchema = z
   .object({
-    meetingTitle: z.string().trim().min(1).max(200),
-    meetingCategory: z.enum(MEETING_CATEGORIES),
-    meetingReference: z.string().trim().min(1).max(200).nullable().optional(),
-    scheduledStartsAt: isoTimestamp,
-    scheduledEndsAt: isoTimestamp,
-    windowOpensAt: isoTimestamp,
-    lateAfterAt: isoTimestamp,
-    windowClosesAt: isoTimestamp,
-    paperFallbackEnabled: z.boolean().default(false),
-    paperFallbackNote: z.string().trim().min(1).max(500).nullable().optional(),
+    meetingTitle: z
+      .string({
+        required_error: "Meeting Title is required.",
+        invalid_type_error: "Meeting Title must be text.",
+      })
+      .trim()
+      .min(1, "Meeting Title is required.")
+      .max(200, "Meeting Title must be 200 characters or fewer."),
+    meetingCategory: z.enum(MEETING_CATEGORIES, {
+      errorMap: (issue, context) => {
+        if (issue.code === "invalid_enum_value") {
+          return { message: "Choose one of the available Meeting Categories." };
+        }
+        if (issue.code === "invalid_type" && issue.received === "undefined") {
+          return { message: "Meeting Category is required." };
+        }
+        return { message: context.defaultError };
+      },
+    }),
+    meetingReference: z
+      .string({
+        invalid_type_error: "Meeting Reference must be text.",
+      })
+      .trim()
+      .min(1, "Meeting Reference must not be blank.")
+      .max(200, "Meeting Reference must be 200 characters or fewer.")
+      .nullable()
+      .optional(),
+    scheduledStartsAt: sessionTimestamp("Scheduled Starts"),
+    scheduledEndsAt: sessionTimestamp("Scheduled Ends"),
+    windowOpensAt: sessionTimestamp("Window Opens"),
+    lateAfterAt: sessionTimestamp("Late After"),
+    windowClosesAt: sessionTimestamp("Window Closes"),
+    paperFallbackEnabled: z
+      .boolean({
+        invalid_type_error: "Enable paper/manual fallback register must be true or false.",
+      })
+      .default(false),
+    paperFallbackNote: z
+      .string({ invalid_type_error: "Paper fallback note must be text." })
+      .trim()
+      .min(1, "Paper fallback note must not be blank.")
+      .max(500, "Paper fallback note must be 500 characters or fewer.")
+      .nullable()
+      .optional(),
+    locationVerificationRequired: z.boolean().default(true),
   })
   .strict()
   .superRefine((val, ctx) => {
@@ -101,16 +138,27 @@ export const createSessionInputSchema = z
     if (schedEnd <= schedStart) {
       ctx.addIssue({
         code: "custom",
-        message: "Scheduled end time must be after scheduled start time.",
+        path: ["scheduledEndsAt"],
+        message: "Scheduled Ends must be after Scheduled Starts.",
       });
     }
-    if (winOpen > lateAt || lateAt > winClose) {
+    if (winOpen > lateAt) {
       ctx.addIssue({
         code: "custom",
-        message: "Attendance window timestamps must satisfy opens <= lateAfter <= closes.",
+        path: ["lateAfterAt"],
+        message: "Late After must be at or after Window Opens.",
+      });
+    }
+    if (lateAt > winClose) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["windowClosesAt"],
+        message: "Window Closes must be at or after Late After.",
       });
     }
   });
+
+export const createSessionInputSchema = createSessionInputBaseSchema;
 export type CreateSessionInput = z.infer<typeof createSessionInputSchema>;
 
 export const transitionSessionStatusInputSchema = z
@@ -167,6 +215,13 @@ export const manualMarkInputSchema = z
   })
   .strict()
   .superRefine((val, ctx) => {
+    if (val.sourceKind === "manual_executive" && !val.reason) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["reason"],
+        message: "Manual executive attendance marks require a reason.",
+      });
+    }
     if (val.attendanceStatus === "excused" && !val.reason) {
       ctx.addIssue({ code: "custom", message: "Excused attendance requires a reason." });
     }
@@ -292,6 +347,18 @@ export interface MemberAttendanceHistoryItem {
   readonly sourceKind: AttendanceSourceKind | null;
   readonly recordedAt: string | null;
   readonly reason: string | null;
+}
+
+export interface MemberAvailableAttendanceSession {
+  readonly sessionReference: string;
+  readonly meetingTitle: string;
+  readonly meetingCategory: MeetingCategory;
+  readonly scheduledStartsAt: string;
+  readonly windowOpensAt: string;
+  readonly lateAfterAt: string;
+  readonly windowClosesAt: string;
+  readonly checkInAvailable: boolean;
+  readonly locationVerificationRequired: boolean;
 }
 
 export interface AttendanceReportEntry {

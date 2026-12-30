@@ -29,6 +29,7 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
   const [lateAfterAt, setLateAfterAt] = useState("");
   const [windowClosesAt, setWindowClosesAt] = useState("");
   const [paperFallbackEnabled, setPaperFallbackEnabled] = useState(false);
+  const [locationVerificationRequired, setLocationVerificationRequired] = useState(true);
   const qrScanUrl = activeQr
     ? `${window.location.origin}/attendance/scan#session=${activeQr.sessionReference}&token=${activeQr.rawToken}`
     : null;
@@ -45,7 +46,13 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
     setMessage(null);
     setError(null);
     try {
-      const toIso = (val: string) => new Date(val).toISOString();
+      const toIso = (val: string, label: string) => {
+        const date = new Date(val);
+        if (!val || Number.isNaN(date.getTime())) {
+          throw new Error(`${label} must be a valid date and time.`);
+        }
+        return date.toISOString();
+      };
       const res = await fetch("/api/attendance/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -53,25 +60,37 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
           meetingTitle,
           meetingCategory,
           meetingReference: meetingReference.trim() || null,
-          scheduledStartsAt: toIso(scheduledStartsAt),
-          scheduledEndsAt: toIso(scheduledEndsAt),
-          windowOpensAt: toIso(windowOpensAt),
-          lateAfterAt: toIso(lateAfterAt),
-          windowClosesAt: toIso(windowClosesAt),
+          scheduledStartsAt: toIso(scheduledStartsAt, "Scheduled Starts"),
+          scheduledEndsAt: toIso(scheduledEndsAt, "Scheduled Ends"),
+          windowOpensAt: toIso(windowOpensAt, "Window Opens"),
+          lateAfterAt: toIso(lateAfterAt, "Late After"),
+          windowClosesAt: toIso(windowClosesAt, "Window Closes"),
           paperFallbackEnabled,
+          locationVerificationRequired,
         }),
       });
-      const payload = (await res.json()) as { message?: string; sessionReference?: string };
+      const payload = (await res.json()) as {
+        message?: string;
+        errors?: readonly { field: string; message: string }[];
+        sessionReference?: string;
+      };
       if (!res.ok) {
-        setError(payload.message ?? "Could not create attendance session.");
+        const validationMessages = payload.errors?.map(
+          (validationError) => validationError.message,
+        );
+        setError(
+          validationMessages?.length
+            ? validationMessages.join(" ")
+            : (payload.message ?? "Could not create attendance session."),
+        );
         return;
       }
       setMessage(`Session created (${payload.sessionReference ?? "created"}).`);
       setMeetingTitle("");
       setMeetingReference("");
       await refreshSessions();
-    } catch {
-      setError("Failed to create attendance session.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Failed to create attendance session.");
     }
   }
 
@@ -242,6 +261,30 @@ export function ExecutiveAttendanceWorkspace({ capabilities, initialSessions }: 
                 Enable paper/manual fallback register
               </label>
             </div>
+            <fieldset className="sm:col-span-2 rounded-xl border border-emerald-200 p-4">
+              <legend className="px-2 font-semibold text-emerald-950">Location Verification</legend>
+              <div className="flex items-start gap-3">
+                <input
+                  id="location-verification-required"
+                  type="checkbox"
+                  checked={locationVerificationRequired}
+                  onChange={(event) => setLocationVerificationRequired(event.target.checked)}
+                />
+                <div>
+                  <label
+                    htmlFor="location-verification-required"
+                    className="text-sm font-medium text-slate-800"
+                  >
+                    Disable QR check-in for this session
+                  </label>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Enabled by default. Trusted location attestation is unavailable, so members
+                    cannot check in by QR and an authorised executive must record attendance
+                    manually.
+                  </p>
+                </div>
+              </div>
+            </fieldset>
             <div>
               <label className="block text-sm font-medium text-slate-700">Scheduled Starts</label>
               <input

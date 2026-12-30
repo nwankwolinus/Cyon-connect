@@ -48,6 +48,10 @@ describe("schema inventory", () => {
       { routine_name: "get_attendance_session_header", grantee: "authenticated" },
       { routine_name: "get_attendance_session_report", grantee: "authenticated" },
       {
+        routine_name: "get_current_member_executive_authority_context",
+        grantee: "authenticated",
+      },
+      {
         routine_name: "get_current_technical_director_workspace_context",
         grantee: "authenticated",
       },
@@ -59,6 +63,7 @@ describe("schema inventory", () => {
       { routine_name: "issue_attendance_qr_token", grantee: "authenticated" },
       { routine_name: "list_membership_application_review_queue", grantee: "authenticated" },
       { routine_name: "list_my_attendance_history", grantee: "authenticated" },
+      { routine_name: "list_my_available_attendance_sessions", grantee: "authenticated" },
       { routine_name: "list_parish_attendance_sessions", grantee: "authenticated" },
       { routine_name: "list_technical_director_governance_targets", grantee: "authenticated" },
       { routine_name: "preflight_membership_application_approval", grantee: "authenticated" },

@@ -8,11 +8,14 @@ erDiagram
   auth_users ||--o{ attendance_sessions : "created/opened/closed/cancelled by"
   executive_appointments ||--o{ attendance_sessions : "created under appointment"
   attendance_sessions ||--o{ attendance_session_history : "append-only session lifecycle"
+  attendance_sessions ||--o{ attendance_location_attestation_attempts : "records blocked QR attempts"
   attendance_sessions ||--o{ attendance_qr_tokens : "issues session-scoped QR tokens"
   attendance_sessions ||--o{ attendance_session_roster_snapshots : "snapshots active parish roster at close"
   attendance_sessions ||--o{ attendance_records : "contains member records"
   members ||--o{ attendance_session_roster_snapshots : "snapshotted eligible member"
   members ||--o{ attendance_records : "attendance belongs to member"
+  members ||--o{ attendance_location_attestation_attempts : "attempting member"
+  auth_users ||--o{ attendance_location_attestation_attempts : "authenticated attempt actor"
   attendance_qr_tokens ||--o{ attendance_records : "optional QR source"
   executive_appointments ||--o{ attendance_records : "optional executive marking appointment"
   attendance_records ||--o{ attendance_record_history : "append-only mark and correction history"
@@ -40,6 +43,7 @@ erDiagram
     text cancellation_reason
     boolean paper_fallback_enabled
     text paper_fallback_note
+    boolean location_verification_required
     uuid created_by_auth_user_id FK
     uuid created_by_appointment_id FK
     timestamptz created_at
@@ -57,6 +61,15 @@ erDiagram
     uuid actor_appointment_id FK
     text reason
     timestamptz occurred_at
+  }
+
+  attendance_location_attestation_attempts {
+    uuid id PK
+    uuid session_id FK
+    uuid member_id FK
+    uuid actor_auth_user_id FK
+    text outcome
+    timestamptz attempted_at
   }
 
   attendance_qr_tokens {

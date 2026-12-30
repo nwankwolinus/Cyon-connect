@@ -17,6 +17,8 @@ describe("Technical Admin governance presentation", () => {
     expect(markup).toContain("Executive governance");
     expect(markup).toContain("Assign role");
     expect(markup).toContain("Grant permission");
+    expect(markup).toContain("attendance.manage");
+    expect(markup).toContain("vice_president");
     expect(markup).toContain("Protected information");
     expect(markup).toContain("Security audit");
     expect(markup).toContain("Activation remains server-controlled");

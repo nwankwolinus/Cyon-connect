@@ -18,6 +18,50 @@ function mockClient(rpcImpl: (fn: string, args?: Record<string, unknown>) => unk
 }
 
 describe("Supabase attendance repository adapter", () => {
+  it("preserves each caller-scoped attendance capability returned by the database independently", async () => {
+    const { getClient, rpc } = mockClient((fn) =>
+      fn === "get_my_attendance_actor_capabilities"
+        ? {
+            data: [
+              {
+                account_type: "member",
+                member_id: memberId,
+                can_member_attend: true,
+                can_create_session: false,
+                can_read_session: true,
+                can_manage_qr: false,
+                can_manual_mark: true,
+                can_correct_record: false,
+                can_read_report: true,
+              },
+            ],
+            error: null,
+          }
+        : { data: null, error: { code: "42501", message: "denied" } },
+    );
+    const repository = createSupabaseAttendanceRepository(getClient, {
+      resolveOperationalParish: resolveParish,
+    });
+
+    await expect(repository.getMyCapabilities()).resolves.toEqual({
+      ok: true,
+      value: {
+        accountType: "member",
+        memberId,
+        canMemberAttend: true,
+        canCreateSession: false,
+        canReadSession: true,
+        canManageQr: false,
+        canManualMark: true,
+        canCorrectRecord: false,
+        canReadReport: true,
+      },
+    });
+    expect(rpc).toHaveBeenCalledWith("get_my_attendance_actor_capabilities", {
+      p_parish_id: parishId,
+    });
+  });
+
   it("maps SQL errors cleanly without leaking internal database details", async () => {
     const { getClient } = mockClient(() => ({
       data: null,
@@ -54,6 +98,37 @@ describe("Supabase attendance repository adapter", () => {
     ).toEqual({ ok: false, errorKind: "scope_mismatch" });
   });
 
+  it("maps the database fail-closed result without returning location evidence", async () => {
+    const { getClient, rpc } = mockClient((fn) =>
+      fn === "record_qr_attendance"
+        ? {
+            data: [
+              {
+                result_code: "location_attestation_unavailable",
+                record_id: null,
+                session_reference: sessionRef,
+                attendance_status: null,
+                recorded_at: null,
+              },
+            ],
+            error: null,
+          }
+        : { data: null, error: { code: "42501", message: "denied" } },
+    );
+    const repository = createSupabaseAttendanceRepository(getClient);
+
+    await expect(
+      repository.recordQrAttendance({
+        sessionReference: sessionRef,
+        token: "0123456789abcdef0123456789abcdef",
+      }),
+    ).resolves.toEqual({ ok: false, errorKind: "location_attestation_unavailable" });
+    expect(rpc).toHaveBeenCalledWith("record_qr_attendance", {
+      p_session_reference: sessionRef,
+      p_raw_token: "0123456789abcdef0123456789abcdef",
+    });
+  });
+
   it("parses validated QR check-in and report projections via caller RPCs", async () => {
     const { getClient, rpc } = mockClient((fn) => {
       if (fn === "get_attendance_session_header") {
@@ -80,6 +155,7 @@ describe("Supabase attendance repository adapter", () => {
         return {
           data: [
             {
+              result_code: "location_not_required",
               record_id: "11111111-1111-4111-8111-111111111111",
               session_reference: sessionRef,
               attendance_status: "late",

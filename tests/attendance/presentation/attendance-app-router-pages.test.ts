@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   services: {
     getMyCapabilities: vi.fn(),
     listMyAttendanceHistory: vi.fn(),
+    listMyAvailableAttendanceSessions: vi.fn(),
     listParishSessions: vi.fn(),
     getSessionReport: vi.fn(),
     getRecordHistory: vi.fn(),
@@ -13,9 +14,24 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/modules/attendance/composition", () => ({
   createAttendanceServiceRoot: () => mocks.services,
+  hasExecutiveAttendanceAccess: (capabilities: {
+    canCreateSession: boolean;
+    canReadSession: boolean;
+    canManageQr: boolean;
+    canManualMark: boolean;
+    canCorrectRecord: boolean;
+    canReadReport: boolean;
+  }) =>
+    capabilities.canCreateSession ||
+    capabilities.canReadSession ||
+    capabilities.canManageQr ||
+    capabilities.canManualMark ||
+    capabilities.canCorrectRecord ||
+    capabilities.canReadReport,
 }));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/attendance",
   redirect: (path: string) => {
     throw new Error(`redirect:${path}`);
   },
@@ -65,9 +81,15 @@ describe("attendance App Router pages", () => {
       value: memberCapabilities,
     });
     mocks.services.listMyAttendanceHistory.mockResolvedValue({ kind: "permitted", value: [] });
+    mocks.services.listMyAvailableAttendanceSessions.mockResolvedValue({
+      kind: "permitted",
+      value: [],
+    });
 
     const portal = renderToStaticMarkup(await AttendancePage());
     expect(portal).toContain("Member Attendance");
+    expect(portal).toContain('href="/attendance"');
+    expect(portal).not.toContain('href="/attendance/manage"');
 
     const scan = renderToStaticMarkup(await AttendanceScanPage());
     expect(scan).toContain("Preparing secure attendance check-in");
@@ -81,6 +103,8 @@ describe("attendance App Router pages", () => {
     mocks.services.listParishSessions.mockResolvedValueOnce({ kind: "permitted", value: [] });
     const html = renderToStaticMarkup(await ExecutiveAttendanceManagePage());
     expect(html).toContain("Parish Attendance Management");
+    expect(html).toContain('href="/attendance/manage"');
+    expect(html).toContain("Attendance Management");
 
     mocks.services.getMyCapabilities.mockResolvedValueOnce({
       kind: "permitted",
@@ -88,6 +112,7 @@ describe("attendance App Router pages", () => {
     });
     const denied = renderToStaticMarkup(await ExecutiveAttendanceManagePage());
     expect(denied).toContain("Attendance management denied");
+    expect(denied).not.toContain('href="/attendance/manage"');
   });
 
   it("renders session detail reports and handles unavailable reports", async () => {

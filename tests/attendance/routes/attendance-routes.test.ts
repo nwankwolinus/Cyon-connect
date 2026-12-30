@@ -111,6 +111,21 @@ describe("attendance API routes", () => {
     );
     expect(expired.status).toBe(422);
 
+    mocks.services.submitQrCheckIn.mockResolvedValueOnce({
+      kind: "location_attestation_unavailable",
+    });
+    const disabled = await postQrCheckIn(
+      postReq("http://localhost:3000/api/attendance/qr-check-in", {
+        sessionReference: sessionRef,
+        token: "0123456789abcdef0123456789abcdef",
+      }),
+    );
+    expect(disabled.status).toBe(422);
+    expect(await disabled.json()).toMatchObject({
+      code: "location_attestation_unavailable",
+      message: expect.stringContaining("QR check-in is disabled"),
+    });
+
     mocks.services.submitQrCheckIn.mockResolvedValueOnce({ kind: "conflict" });
     const dup = await postQrCheckIn(
       postReq("http://localhost:3000/api/attendance/qr-check-in", {
@@ -192,10 +207,46 @@ describe("attendance API routes", () => {
       kind: "permitted",
       value: { sessionReference: sessionRef, status: "draft", createdAt: "2026-12-04T00:00:00Z" },
     });
+    const createPayload = {
+      meetingTitle: "December General Meeting",
+      meetingCategory: "monthly_general_meeting",
+      meetingReference: null,
+      scheduledStartsAt: "2026-12-13T14:00:00.000Z",
+      scheduledEndsAt: "2026-12-13T16:00:00.000Z",
+      windowOpensAt: "2026-12-13T13:45:00.000Z",
+      lateAfterAt: "2026-12-13T14:15:00.000Z",
+      windowClosesAt: "2026-12-13T16:15:00.000Z",
+      paperFallbackEnabled: false,
+      locationVerificationRequired: true,
+    };
     const createRes = await postSessions(
-      postReq("http://localhost:3000/api/attendance/sessions", {}),
+      postReq("http://localhost:3000/api/attendance/sessions", createPayload),
     );
     expect(createRes.status).toBe(201);
+    expect(mocks.services.createSession).toHaveBeenCalledWith(createPayload);
+
+    mocks.services.createSession.mockResolvedValueOnce({
+      kind: "invalid",
+      errors: [
+        {
+          field: "lateAfterAt",
+          message: "Late After must be at or after Window Opens.",
+        },
+      ],
+    });
+    const invalidCreateRes = await postSessions(
+      postReq("http://localhost:3000/api/attendance/sessions", createPayload),
+    );
+    expect(invalidCreateRes.status).toBe(400);
+    expect(await invalidCreateRes.json()).toEqual({
+      message: "Late After must be at or after Window Opens.",
+      errors: [
+        {
+          field: "lateAfterAt",
+          message: "Late After must be at or after Window Opens.",
+        },
+      ],
+    });
 
     mocks.services.recordManualAttendance.mockResolvedValueOnce({
       kind: "permitted",

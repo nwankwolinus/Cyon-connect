@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import type {
   AttendanceActorCapabilities,
+  MemberAvailableAttendanceSession,
   MemberAttendanceHistoryItem,
 } from "@/modules/attendance/application/ports";
 import { MemberAttendancePortal } from "@/modules/attendance/presentation/member-attendance-portal";
@@ -13,6 +14,7 @@ interface Props {
   readonly authenticated: boolean;
   readonly capabilities: AttendanceActorCapabilities | null;
   readonly initialHistory: readonly MemberAttendanceHistoryItem[];
+  readonly initialAvailableSessions: readonly MemberAvailableAttendanceSession[] | null;
 }
 
 interface ScanPayload {
@@ -37,7 +39,12 @@ function parseStoredPayload(): ScanPayload | null {
   }
 }
 
-export function AttendanceScanClient({ authenticated, capabilities, initialHistory }: Props) {
+export function AttendanceScanClient({
+  authenticated,
+  capabilities,
+  initialHistory,
+  initialAvailableSessions,
+}: Props) {
   const [payload, setPayload] = useState<ScanPayload | null>(null);
 
   useEffect(() => {
@@ -80,6 +87,7 @@ export function AttendanceScanClient({ authenticated, capabilities, initialHisto
     <MemberAttendancePortal
       capabilities={capabilities}
       initialHistory={initialHistory}
+      initialAvailableSessions={initialAvailableSessions}
       initialSessionRef={payload.sessionReference}
       initialToken={payload.token}
     />

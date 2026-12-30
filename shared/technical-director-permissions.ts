@@ -15,3 +15,12 @@ export const TD_PERMISSION_CEILING = [
 ] as const;
 
 export type TechnicalDirectorPermissionCode = (typeof TD_PERMISSION_CEILING)[number];
+
+/** Permissions the governance API may submit for server-side ceiling validation. */
+export const EXECUTIVE_GRANTABLE_PERMISSION_CODES = [
+  ...TD_PERMISSION_CEILING,
+  "attendance.manage",
+] as const;
+
+export type ExecutiveGrantablePermissionCode =
+  (typeof EXECUTIVE_GRANTABLE_PERMISSION_CODES)[number];

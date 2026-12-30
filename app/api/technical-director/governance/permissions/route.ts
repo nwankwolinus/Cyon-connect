@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { hasTrustedAppOrigin } from "@/infrastructure/config/public";
 import { readBoundedRequestBody } from "@/infrastructure/http/read-bounded-request-body";
-import { TD_PERMISSION_CEILING } from "@/shared/technical-director-permissions";
+import { EXECUTIVE_GRANTABLE_PERMISSION_CODES } from "@/shared/technical-director-permissions";
 import { createTechnicalDirectorGovernanceServiceRoot } from "@/modules/td-workspace/composition";
 import {
   mapGovernanceOutcome,
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 const grantSchema = z
   .object({
     accountId: z.string().uuid(),
-    permissionCode: z.enum(TD_PERMISSION_CEILING),
+    permissionCode: z.enum(EXECUTIVE_GRANTABLE_PERMISSION_CODES),
     grantReference: z.string().trim().min(1).max(200),
     expiresAt: z.string().datetime({ offset: true }).optional(),
   })

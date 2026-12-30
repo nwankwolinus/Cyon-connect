@@ -8,7 +8,10 @@ import type {
   SafeguardingEntry,
   ConsentEvidenceEntry,
 } from "../application/governance-contracts";
-import type { TechnicalDirectorPermissionCode } from "@/shared/technical-director-permissions";
+import type {
+  ExecutiveGrantablePermissionCode,
+  TechnicalDirectorPermissionCode,
+} from "@/shared/technical-director-permissions";
 import {
   getTechnicalDirectorGovernanceWorkflow,
   type TechnicalDirectorGovernanceWorkflowSlug,
@@ -23,9 +26,12 @@ interface Props {
   readonly initialLoadError?: string | null;
 }
 
+const ATTENDANCE_MANAGEMENT_PERMISSION: ExecutiveGrantablePermissionCode = "attendance.manage";
+
 const POSITIONS = [
   "parish_priest",
   "president",
+  "vice_president",
   "secretary",
   "pro",
   "financial_secretary",
@@ -51,8 +57,11 @@ export function TechnicalDirectorGovernance({
   const [contingency] = useState(initialContingency);
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [positionCode, setPositionCode] = useState<(typeof POSITIONS)[number]>("secretary");
-  const [permissionCode, setPermissionCode] = useState<TechnicalDirectorPermissionCode>(
-    permissionCodes[0] ?? "executive.role.assign",
+  const [permissionCode, setPermissionCode] = useState<ExecutiveGrantablePermissionCode>(
+    permissionCodes[0] ?? ATTENDANCE_MANAGEMENT_PERMISSION,
+  );
+  const grantablePermissionCodes = Array.from(
+    new Set([...permissionCodes, ATTENDANCE_MANAGEMENT_PERMISSION]),
   );
   const [reference, setReference] = useState("");
   const [applicationId, setApplicationId] = useState("");
@@ -392,12 +401,17 @@ export function TechnicalDirectorGovernance({
                 <h3 className="font-semibold text-slate-900">Grant permission</h3>
                 <select
                   value={permissionCode}
-                  onChange={(event) =>
-                    setPermissionCode(event.target.value as TechnicalDirectorPermissionCode)
-                  }
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (
+                      grantablePermissionCodes.includes(value as ExecutiveGrantablePermissionCode)
+                    ) {
+                      setPermissionCode(value as ExecutiveGrantablePermissionCode);
+                    }
+                  }}
                   className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2"
                 >
-                  {permissionCodes.map((code) => (
+                  {grantablePermissionCodes.map((code) => (
                     <option key={code} value={code}>
                       {code}
                     </option>

@@ -8,6 +8,7 @@ import {
   revokeQrTokensInputSchema,
   transitionSessionStatusInputSchema,
 } from "@/modules/attendance/domain/contracts";
+import type { ZodIssue } from "zod";
 import type {
   AttendanceActorCapabilities,
   AttendanceAuditActionCode,
@@ -23,6 +24,7 @@ import type {
   CreatedSessionResult,
   IssuedQrToken,
   ManualMarkReceipt,
+  MemberAvailableAttendanceSession,
   MemberAttendanceHistoryItem,
   QrCheckInReceipt,
   TransitionSessionResult,
@@ -32,16 +34,36 @@ import type {
 export type AttendanceServiceOutcome<T> =
   | { readonly kind: "permitted"; readonly value: T }
   | {
+      readonly kind: "invalid";
+      readonly errors?: readonly AttendanceValidationError[];
+    }
+  | {
       readonly kind:
         | "unauthenticated"
         | "denied"
         | "member_ineligible"
-        | "invalid"
         | "session_unavailable"
         | "qr_invalid_or_expired"
+        | "location_attestation_unavailable"
         | "conflict"
         | "unavailable";
     };
+
+export interface AttendanceValidationError {
+  readonly field: string;
+  readonly message: string;
+}
+
+function createSessionValidationErrors(issues: readonly ZodIssue[]) {
+  return issues.slice(0, 5).map((issue): AttendanceValidationError => {
+    const field = issue.path.map(String).join(".") || "request";
+    const message =
+      issue.code === "unrecognized_keys"
+        ? `Unexpected field(s): ${issue.keys.join(", ")}.`
+        : issue.message;
+    return { field, message };
+  });
+}
 
 export interface AttendanceServiceDependencies {
   readonly caller: TrustedAttendanceCaller;
@@ -64,6 +86,8 @@ function mapRepositoryError(
       return "session_unavailable";
     case "qr_invalid_or_expired":
       return "qr_invalid_or_expired";
+    case "location_attestation_unavailable":
+      return "location_attestation_unavailable";
     case "conflict":
       return "conflict";
     case "unavailable":
@@ -85,6 +109,8 @@ function mapAuditCategory(kind: AttendanceRepositoryErrorKind): AttendanceFailur
       return "session_unavailable";
     case "qr_invalid_or_expired":
       return "qr_invalid_or_expired";
+    case "location_attestation_unavailable":
+      return "invalid_input";
     case "conflict":
       return "duplicate_or_conflict";
     case "unavailable":
@@ -161,7 +187,10 @@ export function createAttendanceServices(deps: AttendanceServiceDependencies) {
           actionCode: "attendance.session.create",
           failureCategory: "invalid_input",
         });
-        return { kind: "invalid" };
+        return {
+          kind: "invalid",
+          errors: createSessionValidationErrors(parsed.error.issues),
+        };
       }
       try {
         const res = await deps.repository.createSession(parsed.data);
@@ -394,6 +423,21 @@ export function createAttendanceServices(deps: AttendanceServiceDependencies) {
       }
     },
 
+    async listMyAvailableAttendanceSessions(
+      limit = 20,
+    ): Promise<AttendanceServiceOutcome<readonly MemberAvailableAttendanceSession[]>> {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) return { kind: "invalid" };
+      try {
+        const authUserId = await requireAuthUserId();
+        if (!authUserId) return { kind: "unauthenticated" };
+        const res = await deps.repository.listMyAvailableAttendanceSessions(limit);
+        if (!res.ok) return { kind: mapRepositoryError(res.errorKind) };
+        return { kind: "permitted", value: res.value };
+      } catch {
+        return { kind: "unavailable" };
+      }
+    },
+
     async listParishSessions(filter?: {
       readonly status?: string | null;
       readonly limit?: number;
@@ -404,8 +448,7 @@ export function createAttendanceServices(deps: AttendanceServiceDependencies) {
         !Number.isInteger(limit) ||
         limit < 1 ||
         limit > 100 ||
-        (status !== null &&
-          !(ATTENDANCE_SESSION_STATUSES as readonly string[]).includes(status))
+        (status !== null && !(ATTENDANCE_SESSION_STATUSES as readonly string[]).includes(status))
       ) {
         return { kind: "invalid" };
       }
@@ -427,9 +470,7 @@ export function createAttendanceServices(deps: AttendanceServiceDependencies) {
       sessionReference: string,
     ): Promise<AttendanceServiceOutcome<AttendanceSessionReport>> {
       if (
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          sessionReference,
-        )
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionReference)
       ) {
         return { kind: "invalid" };
       }

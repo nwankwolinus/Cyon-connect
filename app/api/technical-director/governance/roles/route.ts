@@ -15,6 +15,7 @@ const assignSchema = z
     positionCode: z.enum([
       "parish_priest",
       "president",
+      "vice_president",
       "secretary",
       "pro",
       "financial_secretary",

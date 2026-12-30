@@ -1,7 +1,10 @@
 import React from "react";
 import Link from "next/link";
-import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
-import { createAttendanceServiceRoot } from "@/modules/attendance/composition";
+import { PlatformNavigation } from "@/components/platform/platform-navigation";
+import {
+  createAttendanceServiceRoot,
+  hasExecutiveAttendanceAccess,
+} from "@/modules/attendance/composition";
 import { AttendanceScanClient } from "@/modules/attendance/presentation/attendance-scan-client";
 
 export const dynamic = "force-dynamic";
@@ -11,18 +14,24 @@ export default async function AttendanceScanPage() {
   const capRes = await services.getMyCapabilities();
   if (capRes.kind === "unauthenticated") {
     return (
-      <main className="min-h-screen bg-[#f7f8f4] px-4 py-8 sm:px-8">
-        <div className="mx-auto max-w-5xl">
-          <AttendanceScanClient authenticated={false} capabilities={null} initialHistory={[]} />
+      <main className="min-h-screen bg-[#f7f8f4]">
+        <PlatformNavigation />
+        <div className="mx-auto max-w-5xl px-4 py-8 sm:px-8">
+          <AttendanceScanClient
+            authenticated={false}
+            capabilities={null}
+            initialHistory={[]}
+            initialAvailableSessions={[]}
+          />
         </div>
       </main>
     );
   }
   if (capRes.kind !== "permitted") {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#f7f8f4] px-4 py-8">
-        <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <ParishCyonBrand />
+      <main className="min-h-screen bg-[#f7f8f4]">
+        <PlatformNavigation />
+        <section className="mx-auto mt-12 w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center">
           <h1 className="mt-4 text-2xl font-bold text-emerald-950">Check-in unavailable</h1>
           <Link
             href="/attendance"
@@ -35,23 +44,27 @@ export default async function AttendanceScanPage() {
     );
   }
 
-  const historyRes = capRes.value.canMemberAttend
-    ? await services.listMyAttendanceHistory(25)
-    : null;
+  const [historyRes, sessionsRes] = capRes.value.canMemberAttend
+    ? await Promise.all([
+        services.listMyAttendanceHistory(25),
+        services.listMyAvailableAttendanceSessions(20),
+      ])
+    : [null, null];
+  const initialAvailableSessions = capRes.value.canMemberAttend
+    ? sessionsRes?.kind === "permitted"
+      ? sessionsRes.value
+      : null
+    : [];
 
   return (
-    <main className="min-h-screen bg-[#f7f8f4] px-4 py-8 sm:px-8">
-      <header className="mx-auto mb-8 flex max-w-5xl items-center justify-between border-b border-slate-200 pb-4">
-        <ParishCyonBrand />
-        <Link href="/attendance" className="text-sm font-semibold text-emerald-950 hover:underline">
-          Attendance Portal
-        </Link>
-      </header>
-      <div className="mx-auto max-w-5xl">
+    <main className="min-h-screen bg-[#f7f8f4]">
+      <PlatformNavigation showAttendanceManagement={hasExecutiveAttendanceAccess(capRes.value)} />
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-8">
         <AttendanceScanClient
           authenticated
           capabilities={capRes.value}
           initialHistory={historyRes && historyRes.kind === "permitted" ? historyRes.value : []}
+          initialAvailableSessions={initialAvailableSessions}
         />
       </div>
     </main>

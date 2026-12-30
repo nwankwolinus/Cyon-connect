@@ -27,6 +27,7 @@ import type {
   IssuedQrToken,
   ManualMarkInput,
   ManualMarkReceipt,
+  MemberAvailableAttendanceSession,
   MemberAttendanceHistoryItem,
   QrCheckInInput,
   QrCheckInReceipt,
@@ -82,10 +83,11 @@ const issuedQrRowSchema = z.object({
 });
 
 const qrCheckInRowSchema = z.object({
-  record_id: uuid,
+  result_code: z.enum(["location_not_required", "location_attestation_unavailable"]),
+  record_id: uuid.nullable(),
   session_reference: uuid,
-  attendance_status: z.enum(["present", "late"]),
-  recorded_at: ts,
+  attendance_status: z.enum(["present", "late"]).nullable(),
+  recorded_at: ts.nullable(),
 });
 
 const manualMarkRowSchema = z.object({
@@ -122,6 +124,18 @@ const myHistoryRowSchema = z.object({
   source_kind: z.enum(ATTENDANCE_SOURCE_KINDS).nullable(),
   recorded_at: ts.nullable(),
   reason: z.string().nullable(),
+});
+
+const myAvailableSessionRowSchema = z.object({
+  session_reference: uuid,
+  meeting_title: z.string(),
+  meeting_category: z.enum(MEETING_CATEGORIES),
+  scheduled_starts_at: ts,
+  window_opens_at: ts,
+  late_after_at: ts,
+  window_closes_at: ts,
+  check_in_available: z.boolean(),
+  location_verification_required: z.boolean(),
 });
 
 const parishSessionRowSchema = z.object({
@@ -286,6 +300,7 @@ export function createSupabaseAttendanceRepository(
         p_paper_fallback_enabled: input.paperFallbackEnabled,
         p_paper_fallback_note: input.paperFallbackNote ?? null,
         p_parish_id: parish.value,
+        p_location_verification_required: input.locationVerificationRequired,
       });
       if (error) return fail(classifyRpcError(error));
       const row = Array.isArray(data) ? data[0] : data;
@@ -371,6 +386,12 @@ export function createSupabaseAttendanceRepository(
       const row = Array.isArray(data) ? data[0] : data;
       const parsed = qrCheckInRowSchema.safeParse(row);
       if (!parsed.success) return fail("unavailable");
+      if (parsed.data.result_code === "location_attestation_unavailable") {
+        return fail("location_attestation_unavailable");
+      }
+      if (!parsed.data.record_id || !parsed.data.attendance_status || !parsed.data.recorded_at) {
+        return fail("unavailable");
+      }
       return {
         ok: true,
         value: {
@@ -469,6 +490,34 @@ export function createSupabaseAttendanceRepository(
         });
       }
       return { ok: true, value: items };
+    },
+
+    async listMyAvailableAttendanceSessions(
+      limit: number,
+    ): Promise<RepositoryResult<readonly MemberAvailableAttendanceSession[]>> {
+      const client: SupabaseClient = await getClient();
+      const { data, error } = await client.rpc("list_my_available_attendance_sessions", {
+        p_limit: limit,
+      });
+      if (error) return fail(classifyRpcError(error));
+      if (!Array.isArray(data)) return fail("unavailable");
+      const sessions: MemberAvailableAttendanceSession[] = [];
+      for (const row of data) {
+        const parsed = myAvailableSessionRowSchema.safeParse(row);
+        if (!parsed.success) return fail("unavailable");
+        sessions.push({
+          sessionReference: parsed.data.session_reference,
+          meetingTitle: parsed.data.meeting_title,
+          meetingCategory: parsed.data.meeting_category,
+          scheduledStartsAt: parsed.data.scheduled_starts_at,
+          windowOpensAt: parsed.data.window_opens_at,
+          lateAfterAt: parsed.data.late_after_at,
+          windowClosesAt: parsed.data.window_closes_at,
+          checkInAvailable: parsed.data.check_in_available,
+          locationVerificationRequired: parsed.data.location_verification_required,
+        });
+      }
+      return { ok: true, value: sessions };
     },
 
     async listParishSessions(

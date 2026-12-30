@@ -4,12 +4,15 @@ import React, { useState } from "react";
 import Link from "next/link";
 import type {
   AttendanceActorCapabilities,
+  MemberAvailableAttendanceSession,
   MemberAttendanceHistoryItem,
 } from "@/modules/attendance/application/ports";
+import { AttendanceQrScanner } from "@/modules/attendance/presentation/attendance-qr-scanner";
 
 interface Props {
   readonly capabilities: AttendanceActorCapabilities;
   readonly initialHistory: readonly MemberAttendanceHistoryItem[];
+  readonly initialAvailableSessions?: readonly MemberAvailableAttendanceSession[] | null;
   readonly initialSessionRef?: string;
   readonly initialToken?: string;
 }
@@ -25,6 +28,7 @@ const STATUS_BADGES: Record<string, string> = {
 export function MemberAttendancePortal({
   capabilities,
   initialHistory,
+  initialAvailableSessions = [],
   initialSessionRef = "",
   initialToken = "",
 }: Props) {
@@ -42,8 +46,7 @@ export function MemberAttendancePortal({
     capabilities.canCorrectRecord ||
     capabilities.canReadReport;
 
-  async function handleQrSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  async function submitQrCheckIn(submittedSessionReference: string, submittedToken: string) {
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -51,11 +54,12 @@ export function MemberAttendancePortal({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          sessionReference: sessionRef.trim(),
-          token: token.trim(),
+          sessionReference: submittedSessionReference.trim(),
+          token: submittedToken.trim(),
         }),
       });
       const payload = (await response.json()) as {
+        code?: string;
         message?: string;
         attendanceStatus?: string;
         recordedAt?: string;
@@ -84,6 +88,39 @@ export function MemberAttendancePortal({
     }
   }
 
+  async function handleQrSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const session = initialAvailableSessions?.find(
+      (item) => item.sessionReference === sessionRef.trim(),
+    );
+    if (session?.locationVerificationRequired) {
+      setFeedback({
+        kind: "err",
+        message:
+          "QR check-in is disabled for this session because trusted location attestation is unavailable. Ask an authorised attendance executive to record your attendance manually.",
+      });
+      return;
+    }
+    await submitQrCheckIn(sessionRef, token);
+  }
+
+  function handleScannedQr(payload: { readonly sessionReference: string; readonly token: string }) {
+    setSessionRef(payload.sessionReference);
+    setToken(payload.token);
+    const session = initialAvailableSessions?.find(
+      (item) => item.sessionReference === payload.sessionReference,
+    );
+    if (session?.locationVerificationRequired) {
+      setFeedback({
+        kind: "err",
+        message:
+          "QR check-in is disabled for this session because trusted location attestation is unavailable. Ask an authorised attendance executive to record your attendance manually.",
+      });
+      return;
+    }
+    void submitQrCheckIn(payload.sessionReference, payload.token);
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -107,8 +144,70 @@ export function MemberAttendancePortal({
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-emerald-950">QR Session Check-In</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Enter or confirm the session reference and live session token. Status (Present vs. Late)
-            and validity are verified strictly by the server.
+            Scan the session QR code or use the manual fallback below. Status (Present vs. Late) and
+            validity are verified strictly by the server.
+          </p>
+          <p className="mt-2 text-sm text-slate-600">
+            QR check-in is disabled for sessions that require location verification because trusted
+            location attestation is unavailable. An authorised attendance executive must record
+            attendance manually for those sessions.
+          </p>
+          {initialAvailableSessions === null ? (
+            <p className="mt-4 text-sm text-amber-900" role="status">
+              Could not load open parish sessions. You can still scan a session QR code or enter
+              details manually.
+            </p>
+          ) : initialAvailableSessions.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-600">
+              There are no open parish sessions right now.
+            </p>
+          ) : (
+            <div className="mt-4 rounded-xl border border-slate-200 p-4">
+              <h3 className="font-semibold text-emerald-950">Open parish sessions</h3>
+              <ul className="mt-2 space-y-3">
+                {initialAvailableSessions.map((session) => (
+                  <li
+                    key={session.sessionReference}
+                    className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3"
+                  >
+                    <div>
+                      <p className="font-medium text-slate-900">{session.meetingTitle}</p>
+                      <p className="text-sm text-slate-600">
+                        {session.meetingCategory.replaceAll("_", " ")} ·{" "}
+                        {new Date(session.scheduledStartsAt)
+                          .toISOString()
+                          .slice(0, 16)
+                          .replace("T", " ")}{" "}
+                        UTC
+                      </p>
+                      <p className="text-sm text-emerald-900">
+                        {session.checkInAvailable
+                          ? "Check-in window is open"
+                          : `Check-in opens ${new Date(session.windowOpensAt).toISOString().slice(0, 16).replace("T", " ")} UTC`}
+                      </p>
+                      <p className="text-sm text-slate-600">
+                        {session.locationVerificationRequired
+                          ? "QR check-in disabled; executive manual attendance required"
+                          : "Location verification not required"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSessionRef(session.sessionReference)}
+                      className="min-h-10 rounded-lg border border-emerald-800 px-4 py-2 text-sm font-semibold text-emerald-950"
+                    >
+                      Use session
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <AttendanceQrScanner onScan={handleScannedQr} disabled={submitting} />
+          <h3 className="mt-5 font-semibold text-emerald-950">Manual check-in fallback</h3>
+          <p className="mt-1 text-sm text-slate-600">
+            If you cannot scan, enter the session reference and token printed or displayed with the
+            session QR code.
           </p>
           <form onSubmit={handleQrSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
@@ -172,7 +271,9 @@ export function MemberAttendancePortal({
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-emerald-950">My Attendance History</h2>
           {history.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-600">No parish attendance sessions recorded yet.</p>
+            <p className="mt-3 text-sm text-slate-600">
+              No parish attendance sessions recorded yet.
+            </p>
           ) : (
             <div className="mt-4 overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
@@ -204,7 +305,9 @@ export function MemberAttendancePortal({
                         </span>
                       </td>
                       <td className="py-3 pr-4 text-slate-600">
-                        {item.sourceKind ? item.sourceKind.replaceAll("_", " ") : "Awaiting window close"}
+                        {item.sourceKind
+                          ? item.sourceKind.replaceAll("_", " ")
+                          : "Awaiting window close"}
                         {item.reason ? ` — ${item.reason}` : ""}
                       </td>
                     </tr>
