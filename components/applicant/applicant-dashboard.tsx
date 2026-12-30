@@ -26,6 +26,7 @@ type ApplicantDashboardProps = {
   readonly submissionEnabled?: boolean;
   readonly showReviewQueueLink?: boolean;
   readonly showTechnicalDirectorLink?: boolean;
+  readonly showAttendanceManagementLink?: boolean;
 };
 
 export function ApplicantDashboard({
@@ -35,6 +36,7 @@ export function ApplicantDashboard({
   submissionEnabled = false,
   showReviewQueueLink = false,
   showTechnicalDirectorLink = false,
+  showAttendanceManagementLink = false,
 }: ApplicantDashboardProps) {
   const isNewApplicant = Boolean(overview && !overview.application && !overview.draft);
 
@@ -43,6 +45,14 @@ export function ApplicantDashboard({
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
         <ParishCyonBrand />
         <div className="flex flex-wrap items-center gap-4">
+          {showAttendanceManagementLink ? (
+            <Link
+              href="/attendance/manage"
+              className="text-sm font-semibold text-emerald-900 underline"
+            >
+              Attendance Management
+            </Link>
+          ) : null}
           {showTechnicalDirectorLink ? (
             <Link
               href="/technical-director"

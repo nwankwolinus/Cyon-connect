@@ -11,6 +11,10 @@ import { createConsoleLogger } from "@/infrastructure/logging/console-logger";
 import { describeError } from "@/shared/logging/logger";
 import { canReadMembershipReviewQueue } from "@/modules/membership-review/composition";
 import { getTechnicalDirectorWorkspaceAccess } from "@/modules/td-workspace/composition";
+import {
+  createAttendanceServiceRoot,
+  hasExecutiveAttendanceAccess,
+} from "@/modules/attendance/composition";
 
 const logger = createConsoleLogger({ module: "applicant-dashboard" });
 
@@ -26,9 +30,15 @@ export default async function ApplicantPage() {
   if (!applicant) return <PublicMembershipInformation />;
 
   const available = await isMembershipApplicationOverviewAvailable();
-  const showReviewQueueLink = await canReadMembershipReviewQueue();
-  const tdAccess = await getTechnicalDirectorWorkspaceAccess();
+  const [showReviewQueueLink, tdAccess, attendanceAccess] = await Promise.all([
+    canReadMembershipReviewQueue(),
+    getTechnicalDirectorWorkspaceAccess(),
+    createAttendanceServiceRoot().getMyCapabilities(),
+  ]);
   const showTechnicalDirectorLink = tdAccess.kind === "permitted";
+  const showAttendanceManagementLink =
+    attendanceAccess.kind === "permitted" &&
+    hasExecutiveAttendanceAccess(attendanceAccess.value);
   if (!available)
     return (
       <ApplicantDashboard
@@ -37,6 +47,7 @@ export default async function ApplicantPage() {
         serviceUnavailable
         showReviewQueueLink={showReviewQueueLink}
         showTechnicalDirectorLink={showTechnicalDirectorLink}
+        showAttendanceManagementLink={showAttendanceManagementLink}
       />
     );
 
@@ -51,6 +62,7 @@ export default async function ApplicantPage() {
         submissionEnabled={submissionEnabled}
         showReviewQueueLink={showReviewQueueLink}
         showTechnicalDirectorLink={showTechnicalDirectorLink}
+        showAttendanceManagementLink={showAttendanceManagementLink}
       />
     );
   } catch (error) {
@@ -65,6 +77,7 @@ export default async function ApplicantPage() {
         serviceUnavailable
         showReviewQueueLink={showReviewQueueLink}
         showTechnicalDirectorLink={showTechnicalDirectorLink}
+        showAttendanceManagementLink={showAttendanceManagementLink}
       />
     );
   }

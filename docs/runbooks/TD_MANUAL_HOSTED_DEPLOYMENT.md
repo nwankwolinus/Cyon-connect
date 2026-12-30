@@ -6,6 +6,8 @@
 
 This runbook distinguishes pre-migration checks from post-migration verification. It does not establish that the local schema is deployed. The hosted baseline below is the project owner's supplied SQL output; it has not been independently queried in this environment. It is a snapshot, not permission to apply migrations.
 
+**Read-only follow-up (2026-12-30):** Against the linked non-production project `crfcglxcsnmeovnipnko`, `supabase migration list --linked` reported all 43 local migrations through `20261230100000` as applied remotely. Auth and database readiness probes succeeded. A no-identifier query confirmed the configured-parish President's Auth link/confirmation, active account and membership, current parish-matched appointment, and effective `attendance.manage` grant. No hosted data or schema was changed. This supersedes the old migration-count snapshot below only; it does not prove schema/ACL/RLS parity, verify Netlify/Auth dashboard configuration, or replace a real authenticated browser-session test.
+
 **Current safety status:** no hosted database change, provisioning, activation, appointment, or permission grant has been performed. Do not activate the TD while required migrations or schema/security discrepancies remain unresolved.
 
 **Approved TD email:** `nwankwolinus9@gmail.com`  

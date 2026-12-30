@@ -2,7 +2,7 @@
   "name": "cyon-connect",
   "version": "0.0.0",
   "private": true,
-  "description": "CYON Connect web and backend platform (Sprint 0 foundation)",
+  "description": "CYON Connect community and parish operations platform",
   "engines": {
     "node": ">=20.9.0"
   },

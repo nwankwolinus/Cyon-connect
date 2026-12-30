@@ -1,6 +1,6 @@
 # CYON Connect
 
-Web and backend foundation for CYON Connect (SS Joachim and Anne Catholic Church, Ijegun Parish). Module-first architecture on Next.js + Supabase. No business features yet; mobile is deferred.
+Community platform for CYON (SS Joachim and Anne Catholic Church, Ijegun Parish), built with Next.js and Supabase. Current workflows include membership applications and review, parish attendance, and executive governance. A dedicated mobile application remains deferred.
 
 ## Commands
 

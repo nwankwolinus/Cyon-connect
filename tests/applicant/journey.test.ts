@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   isMembershipApplicationSubmissionAvailable: vi.fn(),
   canReadMembershipReviewQueue: vi.fn(),
   getTechnicalDirectorWorkspaceAccess: vi.fn(),
+  attendanceServices: {
+    getMyCapabilities: vi.fn(),
+  },
 }));
 
 vi.mock("@/modules/applicant-auth/composition", () => ({
@@ -26,6 +29,23 @@ vi.mock("@/modules/membership-review/composition", () => ({
 }));
 vi.mock("@/modules/td-workspace/composition", () => ({
   getTechnicalDirectorWorkspaceAccess: mocks.getTechnicalDirectorWorkspaceAccess,
+}));
+vi.mock("@/modules/attendance/composition", () => ({
+  createAttendanceServiceRoot: () => mocks.attendanceServices,
+  hasExecutiveAttendanceAccess: (capabilities: {
+    canCreateSession: boolean;
+    canReadSession: boolean;
+    canManageQr: boolean;
+    canManualMark: boolean;
+    canCorrectRecord: boolean;
+    canReadReport: boolean;
+  }) =>
+    capabilities.canCreateSession ||
+    capabilities.canReadSession ||
+    capabilities.canManageQr ||
+    capabilities.canManualMark ||
+    capabilities.canCorrectRecord ||
+    capabilities.canReadReport,
 }));
 vi.mock("@/modules/applicant-auth/presentation/sign-out-button", () => ({
   ApplicantSignOutButton: () => createElement("button", { type: "button" }, "Sign out"),
@@ -47,6 +67,17 @@ beforeEach(() => {
   mocks.canReadMembershipReviewQueue.mockResolvedValue(false);
   mocks.getTechnicalDirectorWorkspaceAccess.mockResolvedValue({
     kind: "not_technical_director",
+  });
+  mocks.attendanceServices.getMyCapabilities.mockResolvedValue({
+    kind: "permitted",
+    value: {
+      canCreateSession: false,
+      canReadSession: false,
+      canManageQr: false,
+      canManualMark: false,
+      canCorrectRecord: false,
+      canReadReport: false,
+    },
   });
   mocks.getMyMembershipApplicationOverview.mockResolvedValue(emptyOverview);
 });
@@ -87,6 +118,48 @@ describe("applicant journey landing", () => {
 
     expect(markup).toContain("Membership review");
     expect(markup).toContain('href="/membership-review"');
+  });
+
+  it("shows attendance management only when the verified attendance capabilities allow it", async () => {
+    mocks.attendanceServices.getMyCapabilities.mockResolvedValueOnce({
+      kind: "permitted",
+      value: {
+        canCreateSession: true,
+        canReadSession: true,
+        canManageQr: true,
+        canManualMark: true,
+        canCorrectRecord: true,
+        canReadReport: true,
+      },
+    });
+
+    const authorizedMarkup = renderToStaticMarkup(await ApplicantPage());
+    expect(authorizedMarkup).toContain("Attendance Management");
+    expect(authorizedMarkup).toContain('href="/attendance/manage"');
+
+    mocks.attendanceServices.getMyCapabilities.mockResolvedValueOnce({
+      kind: "permitted",
+      value: {
+        canCreateSession: false,
+        canReadSession: false,
+        canManageQr: false,
+        canManualMark: false,
+        canCorrectRecord: false,
+        canReadReport: false,
+      },
+    });
+    const memberMarkup = renderToStaticMarkup(await ApplicantPage());
+    expect(memberMarkup).not.toContain('href="/attendance/manage"');
+  });
+
+  it("keeps the applicant dashboard available when attendance capabilities are unavailable", async () => {
+    mocks.attendanceServices.getMyCapabilities.mockResolvedValueOnce({ kind: "unavailable" });
+
+    const markup = renderToStaticMarkup(await ApplicantPage());
+
+    expect(markup).toContain("My Application");
+    expect(markup).not.toContain("Attendance Management");
+    expect(markup).not.toContain('href="/attendance/manage"');
   });
 
   it("hides the membership review and Technical Admin links from an unauthorised applicant", async () => {

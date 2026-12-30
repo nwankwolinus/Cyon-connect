@@ -73,6 +73,9 @@ describe("security headers", () => {
       "Permissions-Policy",
     ])
       expect(keys).toContain(k);
+    expect(securityHeaders.find((header) => header.key === "Permissions-Policy")?.value).toContain(
+      "camera=(self)",
+    );
     expect(nextConfig.poweredByHeader).toBe(false);
   });
 });
