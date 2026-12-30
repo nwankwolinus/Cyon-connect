@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { ReviewQueueItem, ReviewQueuePage } from "../application/review-contracts";
@@ -12,10 +13,14 @@ export function ReviewQueue({
   initialPage,
   workflow = "queue",
   fromTechnicalAdmin = false,
+  returnHref,
+  returnLabel,
 }: {
   readonly initialPage: QueueResponse;
   readonly workflow?: ReviewQueueWorkflow;
   readonly fromTechnicalAdmin?: boolean;
+  readonly returnHref?: string;
+  readonly returnLabel?: string;
 }) {
   const [page, setPage] = useState(initialPage);
   const [status, setStatus] = useState("");
@@ -56,7 +61,7 @@ export function ReviewQueue({
   }
 
   const heading = {
-    queue: "Membership application review",
+    queue: "Membership Application Queue",
     details: "Membership application details",
     approve: "Membership approval workflow",
     reject: "Membership rejection workflow",
@@ -67,26 +72,45 @@ export function ReviewQueue({
     approve: "Review an eligible application and use the existing approval workflow.",
     reject: "Review an application and submit a decision with the required rejection reason.",
   }[workflow];
+  const backLink =
+    returnHref && returnLabel
+      ? { href: returnHref, label: returnLabel }
+      : fromTechnicalAdmin
+        ? {
+            href: "/technical-director/governance",
+            label: "Return to Technical Admin Governance",
+          }
+        : {
+            href: "/applicant",
+            label: "Back to Applicant Portal",
+          };
 
   return (
     <section aria-labelledby="review-queue-heading" aria-busy={busy} className="space-y-6">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[0.15em] text-amber-800">Parish staff</p>
-        <h1 id="review-queue-heading" className="mt-2 text-3xl font-bold text-emerald-950">
-          {heading}
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+      <header className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.15em] text-amber-800">
+              Parish staff
+            </p>
+            <h1
+              id="review-queue-heading"
+              className="mt-2 text-2xl font-bold text-emerald-950 sm:text-3xl"
+            >
+              {heading}
+            </h1>
+          </div>
+          <Link
+            href={backLink.href}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-emerald-900/20 px-4 py-2 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+          >
+            ← {backLink.label}
+          </Link>
+        </div>
+        <p className="max-w-2xl text-sm leading-6 text-slate-600">
           {purpose} Review access is limited to your current parish permissions; personal details
           are shown only where your assigned review projection allows them.
         </p>
-        {fromTechnicalAdmin ? (
-          <Link
-            href="/technical-director/governance"
-            className="mt-3 inline-flex text-sm font-semibold text-emerald-900 underline"
-          >
-            Return to Technical Admin Governance
-          </Link>
-        ) : null}
       </header>
 
       <form

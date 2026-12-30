@@ -256,6 +256,18 @@ describe("applicant journey landing", () => {
       if (status === "submitted") {
         expect(markup).toContain("Received. The application has not yet been reviewed.");
       }
+      if (status === "approved") {
+        expect(markup).toContain("My Application");
+        expect(markup).toContain("Application status: Approved");
+        expect(markup).toContain("Date submitted");
+        expect(markup).toContain("16 November 2026");
+        expect(markup).toContain("Your membership application has been approved. Congratulations!");
+        expect(markup).toContain(
+          "Please note that membership approval and access to a CYON Connect system account are separate processes. Approval confirms your membership application; access to the CYON Connect platform is managed independently.",
+        );
+        expect(markup).not.toContain('<dt class="text-slate-500">Status</dt>');
+        expect(markup).not.toContain("handled separately from the membership decision");
+      }
       expect(markup.includes("Withdraw Application")).toBe(
         status === "submitted" || status === "under_review",
       );

@@ -1,9 +1,13 @@
+import * as React from "react";
 import Link from "next/link";
+import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
+import { ApplicantSignOutButton } from "@/modules/applicant-auth/presentation/sign-out-button";
 import { getMembershipReviewQueue } from "@/modules/membership-review/composition";
 import {
   ReviewQueue,
   type ReviewQueueWorkflow,
 } from "@/modules/membership-review/presentation/review-queue";
+import { getTechnicalDirectorWorkspaceAccess } from "@/modules/td-workspace/composition";
 
 export const dynamic = "force-dynamic";
 
@@ -29,13 +33,60 @@ export default async function MembershipReviewQueuePage({
   const fromTechnicalAdmin = params.from === "technical-admin";
   const result = await getMembershipReviewQueue({ limit: 25 });
   if (result.kind === "permitted") {
+    const tdAccess = await getTechnicalDirectorWorkspaceAccess().catch(() => ({
+      kind: "unavailable" as const,
+    }));
+    const showTechnicalDirectorLink = tdAccess.kind === "permitted";
+    const returnDestination =
+      fromTechnicalAdmin && showTechnicalDirectorLink
+        ? {
+            href: "/technical-director/governance",
+            label: "Return to Technical Admin Governance",
+          }
+        : showTechnicalDirectorLink
+          ? {
+              href: "/technical-director",
+              label: "Back to Technical Admin Workspace",
+            }
+          : {
+              href: "/applicant",
+              label: "Back to Applicant Portal",
+            };
+
     return (
-      <main className="min-h-screen bg-[#f7f8f4] px-4 py-8 sm:px-8">
-        <div className="mx-auto max-w-5xl">
+      <main className="applicant-page-enter flex min-h-screen flex-col bg-[#f7f8f4] text-slate-900">
+        <header className="border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4">
+            <ParishCyonBrand />
+            <nav
+              aria-label="Membership review navigation"
+              className="flex flex-wrap items-center gap-3 text-sm font-semibold sm:gap-4"
+            >
+              {showTechnicalDirectorLink ? (
+                <Link
+                  href="/technical-director"
+                  className="rounded px-1.5 py-1 text-emerald-900 underline underline-offset-4 hover:text-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800"
+                >
+                  Technical Admin Workspace
+                </Link>
+              ) : null}
+              <Link
+                href="/applicant"
+                className="rounded px-1.5 py-1 text-emerald-900 underline underline-offset-4 hover:text-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800"
+              >
+                Applicant Portal
+              </Link>
+              <ApplicantSignOutButton />
+            </nav>
+          </div>
+        </header>
+        <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-8">
           <ReviewQueue
             initialPage={result.value}
             workflow={workflow}
             fromTechnicalAdmin={fromTechnicalAdmin}
+            returnHref={returnDestination.href}
+            returnLabel={returnDestination.label}
           />
         </div>
       </main>

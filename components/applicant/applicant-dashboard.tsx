@@ -94,61 +94,94 @@ export function ApplicantDashboard({
               been changed. Please try again later.
             </div>
           ) : overview?.application ? (
-            <div className="mt-6 rounded-xl border border-slate-200 p-5">
-              <h2 className="font-semibold text-slate-900">
-                Application status:{" "}
-                {overview.application.status === "rejected"
-                  ? "Rejected"
-                  : overview.application.status.replaceAll("_", " ")}
-              </h2>
-              <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-slate-500">Status</dt>
-                  <dd className="mt-1 font-medium capitalize text-slate-900">
-                    {overview.application.status.replaceAll("_", " ")}
-                  </dd>
+            overview.application.status === "approved" ? (
+              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 sm:p-6">
+                <h2 className="text-lg font-semibold text-emerald-950">
+                  Application status: Approved
+                </h2>
+                <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+                  {overview.application.reference && (
+                    <div>
+                      <dt className="text-slate-600">Application reference</dt>
+                      <dd className="mt-1 break-all font-mono text-slate-900">
+                        {overview.application.reference}
+                      </dd>
+                    </div>
+                  )}
+                  {overview.application.submittedAt && (
+                    <div>
+                      <dt className="text-slate-600">Date submitted</dt>
+                      <dd className="mt-1 text-slate-900">
+                        {new Date(overview.application.submittedAt).toLocaleDateString("en-NG", {
+                          dateStyle: "long",
+                          timeZone: "Africa/Lagos",
+                        })}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                <div className="mt-5 space-y-3 border-t border-emerald-200/80 pt-4 text-sm leading-6 text-slate-800">
+                  <p className="font-medium text-emerald-950">
+                    Your membership application has been approved. Congratulations!
+                  </p>
+                  <p>
+                    Please note that membership approval and access to a CYON Connect system account
+                    are separate processes. Approval confirms your membership application; access to
+                    the CYON Connect platform is managed independently.
+                  </p>
                 </div>
-                {overview.application.reference && (
+              </div>
+            ) : (
+              <div className="mt-6 rounded-xl border border-slate-200 p-5">
+                <h2 className="font-semibold text-slate-900">
+                  Application status:{" "}
+                  {overview.application.status === "rejected"
+                    ? "Rejected"
+                    : overview.application.status.replaceAll("_", " ")}
+                </h2>
+                <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-slate-500">Application reference</dt>
-                    <dd className="mt-1 break-all font-mono text-slate-900">
-                      {overview.application.reference}
+                    <dt className="text-slate-500">Status</dt>
+                    <dd className="mt-1 font-medium capitalize text-slate-900">
+                      {overview.application.status.replaceAll("_", " ")}
                     </dd>
                   </div>
-                )}
-                {overview.application.submittedAt && (
-                  <div>
-                    <dt className="text-slate-500">Submitted</dt>
-                    <dd className="mt-1 text-slate-900">
-                      {new Date(overview.application.submittedAt).toLocaleDateString("en-NG", {
-                        dateStyle: "long",
-                        timeZone: "Africa/Lagos",
-                      })}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-              <p className="mt-5 text-sm leading-6 text-slate-700">
-                {statusText[overview.application.status] ??
-                  "The application status is being updated."}
-              </p>
-              {overview.application.status === "approved" && (
-                <p className="mt-3 text-sm leading-6 text-slate-600">
-                  Your CYON Connect system-account access is handled separately from the membership
-                  decision.
+                  {overview.application.reference && (
+                    <div>
+                      <dt className="text-slate-500">Application reference</dt>
+                      <dd className="mt-1 break-all font-mono text-slate-900">
+                        {overview.application.reference}
+                      </dd>
+                    </div>
+                  )}
+                  {overview.application.submittedAt && (
+                    <div>
+                      <dt className="text-slate-500">Submitted</dt>
+                      <dd className="mt-1 text-slate-900">
+                        {new Date(overview.application.submittedAt).toLocaleDateString("en-NG", {
+                          dateStyle: "long",
+                          timeZone: "Africa/Lagos",
+                        })}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                <p className="mt-5 text-sm leading-6 text-slate-700">
+                  {statusText[overview.application.status] ??
+                    "The application status is being updated."}
                 </p>
-              )}
-              {submissionEnabled &&
-                applicantId &&
-                overview.application.reference &&
-                ["submitted", "under_review"].includes(overview.application.status) && (
-                  <WithdrawApplicationAction
-                    key={`${applicantId}:${overview.application.reference}`}
-                    reference={overview.application.reference}
-                    applicantId={applicantId}
-                  />
-                )}
-            </div>
+                {submissionEnabled &&
+                  applicantId &&
+                  overview.application.reference &&
+                  ["submitted", "under_review"].includes(overview.application.status) && (
+                    <WithdrawApplicationAction
+                      key={`${applicantId}:${overview.application.reference}`}
+                      reference={overview.application.reference}
+                      applicantId={applicantId}
+                    />
+                  )}
+              </div>
+            )
           ) : overview?.draft ? (
             <div className="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-5">
               <h2 className="font-semibold text-blue-950">

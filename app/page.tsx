@@ -1,133 +1,155 @@
 import React from "react";
 import Link from "next/link";
-import { ParishCyonBrand } from "@/components/branding/parish-cyon-brand";
+import { PlatformNavigation } from "@/components/platform/platform-navigation";
 import { ApplicantFooter } from "@/components/applicant/applicant-footer";
+import {
+  createAttendanceServiceRoot,
+  hasExecutiveAttendanceAccess,
+} from "@/modules/attendance/composition";
 
-const steps = [
-  "Create an applicant account",
-  "Verify your email and sign in",
-  "Complete your membership application",
-  "Submit your application for parish review",
+export const dynamic = "force-dynamic";
+
+const communityUpdates = [
+  {
+    category: "Faith & fellowship",
+    title: "Grow together in faith",
+    description:
+      "Share reflections, encourage one another, and stay connected with the CYON community at our parish.",
+  },
+  {
+    category: "Community",
+    title: "A place for every member",
+    description:
+      "Keep up with parish announcements and find ways to take part in the life of the community.",
+  },
 ];
 
-export default function HomePage() {
-  return (
-    <main className="applicant-page-enter flex min-h-screen flex-col overflow-hidden bg-[#f7f8f4] text-slate-900">
-      <header className="relative z-10 border-b border-slate-200/80 bg-white/85">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <Link
-            href="/"
-            aria-label="CYON Connect home"
-            className="rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800"
-          >
-            <ParishCyonBrand />
-          </Link>
-          <nav aria-label="Applicant links" className="flex items-center gap-2 sm:gap-3">
-            <Link
-              href="/applicant/sign-in"
-              className="applicant-motion-control rounded-xl px-3 py-2.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 sm:px-4"
-            >
-              Applicant Sign In
-            </Link>
-          </nav>
-        </div>
-      </header>
+export default async function HomePage() {
+  const capabilities = await createAttendanceServiceRoot().getMyCapabilities();
+  const showAttendanceManagement =
+    capabilities.kind === "permitted" && hasExecutiveAttendanceAccess(capabilities.value);
 
-      <section className="relative isolate flex-1">
+  return (
+    <main className="min-h-screen bg-[#f7f8f4] text-slate-900">
+      <PlatformNavigation showAttendanceManagement={showAttendanceManagement} />
+
+      <section className="relative isolate overflow-hidden bg-emerald-950 text-white">
         <div
           aria-hidden="true"
-          className="absolute -right-36 -top-32 -z-10 size-[34rem] rounded-full bg-emerald-100/70 blur-3xl"
+          className="absolute -right-32 -top-40 -z-10 size-[36rem] rounded-full bg-emerald-700/50 blur-3xl"
         />
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 pb-16 pt-14 sm:px-8 sm:pb-24 sm:pt-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16 lg:py-24">
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-emerald-900 shadow-sm">
-              <span aria-hidden="true" className="size-2 rounded-full bg-amber-500" />
-              Catholic Youth Organization of Nigeria
-            </p>
-            <h1 className="mt-6 max-w-2xl text-4xl font-extrabold leading-[1.08] tracking-tight text-emerald-950 sm:text-5xl lg:text-6xl">
-              Welcome to <span className="text-emerald-700">CYON Connect</span>
-            </h1>
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600 sm:text-xl sm:leading-9">
-              Your digital gateway to the Catholic Youth Organization of Nigeria at SS Joachim and
-              Anne Parish, Ijegun.
-            </p>
-            <p className="mt-4 max-w-xl text-base leading-7 text-slate-600">
-              Create an applicant account to begin your membership application, or sign in to
-              continue with an existing applicant account.
-            </p>
-
-            <div className="mt-9 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm shadow-amber-950/5">
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800">
-                  New applicant
-                </p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Start with a secure applicant account and verified email.
-                </p>
-                <Link
-                  href="/applicant/register"
-                  className="applicant-motion-control mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-emerald-950 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
-                >
-                  Create Applicant Account
-                </Link>
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-white/75 p-5 shadow-sm shadow-slate-900/5">
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">
-                  Existing applicant
-                </p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Return to your applicant sign-in to continue.
-                </p>
-                <Link
-                  href="/applicant/sign-in"
-                  className="applicant-motion-control mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-900/20 bg-white px-4 py-3 text-sm font-bold text-emerald-950 transition hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
-                >
-                  Applicant Sign In
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          <aside
-            aria-labelledby="journey-heading"
-            className="relative rounded-[2rem] border border-emerald-900/10 bg-emerald-950 p-6 text-white shadow-2xl shadow-emerald-950/15 sm:p-9"
-          >
-            <div
-              aria-hidden="true"
-              className="absolute right-7 top-7 grid size-12 place-items-center rounded-2xl border border-white/15 bg-white/10 text-amber-300"
+        <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-24">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">
+            Catholic Youth Organization of Nigeria
+          </p>
+          <h1 className="mt-5 max-w-3xl text-4xl font-extrabold leading-tight tracking-tight sm:text-6xl">
+            Faith, friendship and service — connected.
+          </h1>
+          <p className="mt-5 max-w-2xl text-lg leading-8 text-emerald-100">
+            Welcome to CYON Connect, the community home for SS Joachim and Anne Parish, Ijegun. Find
+            the latest updates, join parish activities and stay close to one another.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              href="#community"
+              className="rounded-xl bg-amber-300 px-5 py-3 text-sm font-bold text-emerald-950 hover:bg-amber-200"
             >
-              <svg viewBox="0 0 24 24" fill="none" className="size-6" aria-hidden="true">
-                <path
-                  d="M12 3v18M5 10h14"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-200">
-              Your application journey
-            </p>
-            <h2 id="journey-heading" className="mt-3 max-w-sm text-2xl font-bold leading-tight">
-              A clear path from account to parish review
-            </h2>
-            <ol className="mt-8 space-y-5">
-              {steps.map((step, index) => (
-                <li key={step} className="flex items-start gap-4">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full border border-emerald-200/30 bg-white/10 text-sm font-bold text-amber-200">
-                    {index + 1}
-                  </span>
-                  <span className="pt-1 text-sm leading-6 text-emerald-50">{step}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-8 border-t border-white/15 pt-5 text-sm leading-6 text-emerald-100">
-              Submitting an application begins the parish review process. It does not mean that
-              membership has been approved.
-            </p>
-          </aside>
+              Explore the community
+            </Link>
+            <Link
+              href="/applicant"
+              className="rounded-xl border border-white/30 px-5 py-3 text-sm font-bold text-white hover:bg-white/10"
+            >
+              Member profile
+            </Link>
+          </div>
         </div>
       </section>
+
+      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:py-14">
+        <section id="community" aria-labelledby="community-heading" className="scroll-mt-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-800">
+                Together in community
+              </p>
+              <h2
+                id="community-heading"
+                className="mt-2 text-3xl font-extrabold tracking-tight text-emerald-950"
+              >
+                Community feed
+              </h2>
+            </div>
+            <Link
+              href="/applicant"
+              className="text-sm font-semibold text-emerald-900 underline underline-offset-4"
+            >
+              Connect with your profile
+            </Link>
+          </div>
+          <div className="mt-6 space-y-4">
+            {communityUpdates.map((update) => (
+              <article
+                key={update.title}
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+              >
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-amber-800">
+                  {update.category}
+                </p>
+                <h3 className="mt-2 text-xl font-bold text-emerald-950">{update.title}</h3>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                  {update.description}
+                </p>
+                <Link
+                  href="/applicant"
+                  className="mt-4 inline-flex rounded-lg px-1 py-1 text-sm font-semibold text-emerald-900 underline underline-offset-4"
+                >
+                  Visit your profile
+                </Link>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <aside className="space-y-6">
+          <section
+            aria-labelledby="announcements-heading"
+            className="rounded-2xl border border-amber-200 bg-amber-50 p-6"
+          >
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800">
+              Stay informed
+            </p>
+            <h2 id="announcements-heading" className="mt-2 text-xl font-bold text-emerald-950">
+              Parish announcements
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-700">
+              Important community notices and updates will be shared here.
+            </p>
+          </section>
+
+          <section
+            id="activities"
+            aria-labelledby="activities-heading"
+            className="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800">
+              Take part
+            </p>
+            <h2 id="activities-heading" className="mt-2 text-xl font-bold text-emerald-950">
+              Activities & attendance
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Check in to parish gatherings and keep track of your attendance.
+            </p>
+            <Link
+              href="/attendance"
+              className="mt-4 inline-flex rounded-xl bg-emerald-950 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
+            >
+              Open attendance portal
+            </Link>
+          </section>
+        </aside>
+      </div>
 
       <ApplicantFooter />
     </main>

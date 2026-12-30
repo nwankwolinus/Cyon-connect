@@ -95,6 +95,9 @@ describe("membership review presentation", () => {
       }),
     );
 
+    expect(markup).toContain("Membership Application Queue");
+    expect(markup).toContain('href="/applicant"');
+    expect(markup).toContain("Back to Applicant Portal");
     expect(markup).toContain('aria-label="Review queue pages"');
     expect(markup).toContain("Search by applicant name or application reference");
     expect(markup).toContain("Status: Submitted");
